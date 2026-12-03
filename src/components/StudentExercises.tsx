@@ -6,7 +6,17 @@ import { ExercisePlayer } from "./ExercisePlayer";
 export function StudentExercises({client,classId,studentId}:{client:SupabaseClient;classId:number;studentId:string}) {
   const [assignments,setAssignments]=useState<Assignment[]>([]);
   const [records,setRecords]=useState<ProgressRecord[]>([]);
-  const [selected,setSelected]=useState<string|null>(null);
+  // The open practice is a history entry too: Back returns to the practice list, and a refresh reopens it.
+  const [selected,setSelectedState]=useState<string|null>(()=>window.history.state?.studentClass===classId?window.history.state?.practice??null:null);
+  function setSelected(id:string|null){
+    setSelectedState(id);
+    if((window.history.state?.practice??null)!==id)window.history.pushState({...window.history.state,studentClass:classId,practice:id},"",window.location.href);
+  }
+  useEffect(()=>{
+    const onPop=(event:PopStateEvent)=>{if(event.state?.studentClass===classId)setSelectedState(event.state?.practice??null);};
+    window.addEventListener("popstate",onPop);
+    return ()=>window.removeEventListener("popstate",onPop);
+  },[classId]);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
   const [saving,setSaving]=useState(false);

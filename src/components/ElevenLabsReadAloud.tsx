@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {requestPublishedNarration,requestPreviewNarration,timedWords,type PublishedNarration} from "../lib/narration";
 import {buildTimeline,locate,spliceVolume,wordStart,type Timeline,type TimelineSource} from "../lib/narrationTimeline";
-import type {ReadAloudProps,SentenceCorrection} from "./ReadAloud";
+import type {HeardWord,ReadAloudProps,SentenceCorrection} from "./ReadAloud";
 
 interface Loaded {saved:PublishedNarration;source:TimelineSource;url:string;player:HTMLAudioElement}
 const PASSAGE="passage";
@@ -14,7 +14,7 @@ const correctionBody=(assignmentId:string|undefined,content:ReadAloudProps["cont
  * with each corrected sentence's saved clip spliced in place of that sentence. Any word can
  * be a starting point; nothing is regenerated to seek, replay, pause or change speed.
  */
-export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentence,corrections=[],listenFrom}:ReadAloudProps){
+export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentence,corrections=[],listenFrom,hearWord}:ReadAloudProps){
   const [status,setStatus]=useState<"idle"|"loading"|"reading"|"paused">("idle");
   const [rate,setRate]=useState(1);
   const [error,setError]=useState("");
@@ -27,6 +27,8 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
   const request=useRef<AbortController|null>(null);
   const frame=useRef<number|null>(null);
   const stopAt=useRef<number|undefined>(undefined);
+  // A single word ends playback outright; a sentence or range pauses so it can be resumed.
+  const afterStop=useRef<"pause"|"stop">("pause");
   const rateRef=useRef(1);
   const run=useRef(0);
   const onWordRef=useRef(onWord);onWordRef.current=onWord;
@@ -102,7 +104,7 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
     const local=now.player.currentTime;
     const global=segment.offset+Math.min(Math.max(local-segment.from,0),segment.to-segment.from);
     positionRef.current=global;
-    if(stopAt.current!==undefined&&global>=stopAt.current){halt();setStatus("paused");onWordRef.current?.(null);return;}
+    if(stopAt.current!==undefined&&global>=stopAt.current){if(afterStop.current==="stop"){stop();return;}halt();setStatus("paused");onWordRef.current?.(null);return;}
     if(local>=segment.to-0.005){advance(id);return;}
     now.player.volume=spliceVolume(segment,local);
     // Pre-position the next recording so the switch is immediate.
@@ -143,7 +145,7 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
       if(run.current!==id)return;
       const from=start(line);
       if(from===undefined)throw new Error("This part of the passage is not in the saved recording.");
-      stopAt.current=end?.(line);
+      stopAt.current=end?.(line);afterStop.current="pause";
       const {segment,local}=locate(line,from);
       await startSegment(line,segment,local,id);
     }catch(cause){
@@ -159,6 +161,33 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
 
   useEffect(()=>{if(sentence?.parts.length)void playRange(sentence.parts[0].index,sentence.parts.at(-1)!.index);},[sentence]);
   useEffect(()=>{if(listenFrom)void playFrom(line=>wordStart(line,listenFrom.index));},[listenFrom]);
+  /** Speaks one word from its sentence's corrected clip, then stops. The clip is the same
+   *  saved recording a correct answer would splice in, so a solved sentence costs nothing extra. */
+  async function playWord(target:HeardWord){
+    halt();const id=run.current;
+    request.current?.abort();const controller=new AbortController();request.current=controller;
+    setError("");
+    try{
+      const {assignmentId,content}=propsRef.current;
+      if(!assignmentId&&!content)throw new Error("Open a practice to listen.");
+      const correction={sentenceStart:target.sentenceStart,answers:{[target.index]:target.word}};
+      const key=JSON.stringify(correction);
+      if(!loaded.current.has(key))setStatus("loading");
+      const clip=await fetchRecording(key,s=>requestPreviewNarration(correctionBody(assignmentId,content,correction),s),controller.signal,true);
+      if(run.current!==id||!clip)return;
+      const line=buildTimeline(clip.source,[]);
+      const spoken=line.words.get(target.index);
+      if(!spoken)throw new Error("This word is not in the saved recording.");
+      timeline.current={key:`word:${key}`,value:line};
+      stopAt.current=spoken.end+0.08;afterStop.current="stop";
+      const {segment,local}=locate(line,Math.max(0,spoken.start-0.04));
+      await startSegment(line,segment,local,id);
+    }catch(cause){
+      if(run.current!==id||(cause instanceof DOMException&&cause.name==="AbortError"))return;
+      stop();setError(cause instanceof Error?cause.message:"Recording unavailable.");
+    }
+  }
+  useEffect(()=>{if(hearWord)void playWord(hearWord);},[hearWord]);
   async function toggle(){
     if(status==="idle"){await playFrom(()=>0);return;}
     if(status==="reading"){halt();onWordRef.current?.(null);setStatus("paused");return;}

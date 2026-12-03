@@ -49,7 +49,7 @@ Paths below are relative to the repository root.
 | Class creation, ordering, dashboard | `src/components/TeacherDashboard.tsx`, `src/components/StudentDashboard.tsx`, `src/lib/classes.ts` | First two migrations; classes tests |
 | Rosters/removal/invitations | `src/components/ClassPeople.tsx`, `src/components/InvitationPage.tsx`, `src/components/InviteTable.tsx` | Invitation/removal migrations and email function; [invitation notes](invitations.md) |
 | Spreadsheet paste or batch retry | `src/lib/parse-invite-list.ts`, `src/lib/invite-batch.ts`, `src/components/InviteTable.tsx` | `tests/invite-batch.ui.test.tsx`, parser tests |
-| Library/editor/assignment | `src/components/TeacherExercises.tsx`, `src/lib/exercises.ts`, `src/lib/exercise-presets.ts` | Exercise/preset/deletion/publication migrations; exercise UI and DB tests |
+| Library/studio/assignment | `src/components/TeacherExercises.tsx`, `src/components/PracticeStudio.tsx`, `src/lib/exercises.ts`, `src/lib/exercise-presets.ts` | Exercise/preset/deletion/publication/studio migrations; `tests/practice-studio.ui.test.tsx`, exercise UI and DB tests |
 | Puzzle behavior/progress | `src/components/ExercisePlayer.tsx`, `src/components/StudentExercises.tsx`, `src/lib/exercises.ts` | `save_exercise_progress`; exercise unit/UI/DB tests |
 | Audio/timings/provider errors | `src/components/ReadAloud.tsx`, `src/components/ElevenLabsReadAloud.tsx`, `src/lib/narration.ts` | `supabase/functions/read-aloud/`, narration migrations/tests |
 | Statistics | `src/lib/reading-overview.ts`, `src/components/ClassInsights.tsx` | `src/lib/reading-overview.test.ts`, `tests/reading-overview.ui.test.tsx`, roster SQL tests |

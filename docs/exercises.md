@@ -6,15 +6,77 @@ For architecture, permissions, and agent entry points, see the
 Open **My Practices** in the teacher sidebar, directly below **My Classrooms**.
 Practices belong to the teacher and are shared across their classrooms. Create
 and save practices even before creating a class. **Passage library** provides
-original passages; **Customize** creates a private saved practice. **Create
-practice** accepts your own passage, game style, target words, and vocabulary.
+original passages; **Customize** opens one in the studio and saves a private
+practice. **Create practice** opens an empty studio.
+
+## The practice studio
+
+Practices are made in a two-phase studio (`src/components/PracticeStudio.tsx`).
+The browser's back button leaves the studio and steps between My Classrooms and
+My Practices; it no longer returns to the sign-in page.
+
+**Phase 1 — Passage.** Name the practice, then write or paste the text. The panel
+shows word, sentence and paragraph counts and the 5,000 spoken-character
+narration cap. Choosing an entry from the passage library fills the passage and
+keeps any vocabulary it carries. **Next: Gamify** validates the title and passage
+and reports problems beside the button.
+
+**Phase 2 — Gamify.** The passage becomes a canvas. For word games, every word is
+clickable: the automatic picks are shown first; clicking any word takes over the
+selection as hand-picked `marks` (positions, not just spellings), so one
+occurrence of a word can be a puzzle while another stays readable. The word
+inspector lets the teacher remove the pick, give the word its own twist (a
+different game than the practice's base game), see exactly what students will
+see, and add word details: definition, synonym and other accepted synonyms.
+Details apply to every occurrence of the word and feed hints, the hover
+definition in mixed-up letters, and the synonym and context-clue games. For
+sentence games (upside-down and backwards sentences), clicking any word picks or
+releases its whole sentence (`sentenceMarks`). Until a teacher clicks, automatic
+selection applies: the slider chooses how many words to pick (1–40, `wordCount`),
+favoring words with details; sentence games pick the shortest sentence per
+paragraph. Automatic picks skip common filler words (the, and, they…) unless
+they are priority or target words, and endings need a stem of at least three
+letters. A hand-picked word that does not fit the current game (for example after
+switching games) is flagged, and the practice cannot be saved until the teacher
+removes it or gives it a twist that fits. Leaving the studio with unsaved changes
+asks for confirmation. Sentence splitting keeps titles such as "Mr." and "Dr."
+inside their sentence, in the app and in the `read-aloud` function
+(`sentenceSegments`). **Student view** shows the puzzle forms in place, and the legend counts
+each twist. Validation and save errors appear beside the save button. **Preview
+as student** opens the real player below the studio.
+
+**Synonym detective** has two modes. *Synonym clue* replaces the passage word with
+its synonym and students type the passage word. *Think of a synonym* keeps the
+passage word and shows its definition; students type any accepted synonym. The
+first accepted synonym is the challenge `word`, the rest travel as `accepted`, and
+the database accepts either (`20261108090000_practice_studio.sql`). Each picked
+word needs a definition and at least one accepted synonym before saving.
+
+Games are grouped as word games (disappearing words, missing endings, missing
+digraphs, missing consonant blends, mixed-up letters, missing punctuation,
+synonym detective), sentence games (upside-down sentences, backwards sentences)
+and "still being decided" (context clues, nonsense words, surprise mix), which
+remain available while their final shape is reviewed. Digraphs are letter pairs
+that make one new sound (sh, ch, th, wh, ph, ck, ng); blends keep each letter's
+sound (bl, pl, st, str…). Missing punctuation removes the mark after a word and
+students type the mark itself. Backwards sentences reverse each word and the
+word order of whole sentences. Mixed-up letters shuffles the letters of a word
+deterministically; students can hover for the definition and choose **Hear this
+word**, which plays the word from its sentence's corrected recording.
+
+Saved content still carries the `challenges` manifest, so older practices and
+assignments keep their saved puzzles. Legacy `targetWords` lists are still
+honored when a practice has no `marks`.
 
 Select one or more classrooms under **Distribute to classrooms**, then choose
 **Assign to selected classes** on a saved practice. Saving and assigning are
 separate actions. Each classroom receives its own assignment and student work.
 If distribution partially fails, successful assignments remain saved and the
 failed classroom names are shown for retry. Repeating an active assignment
-retains its existing student work.
+retains its existing student work. If the practice was edited since a class
+received it, assigning reports the older version and offers **Replace with this
+version** (the older assignment is unassigned, keeping its student work) or
+**Keep the older version**.
 
 Assignment first prepares a matching complete narration publication. New
 publication requires ready audio; saving a draft does not generate it. Narration
@@ -40,11 +102,10 @@ mixed transformations, missing endings, and context clues. They are variants of
 one passage. The passage's original ten vocabulary targets are preserved in
 the disappearing-word game. No measured Lexile level is claimed.
 
-Teachers can choose disappearing words, missing endings, upside-down words,
-swapped letters, missing letter pairs, backwards words, nonsense replacements,
-synonym clues, definition clues, or a mix. Blank target lists select eligible
-words automatically; games contain at most 40 challenges. Oral strategies in
-the reference document are outside this typed-answer release.
+Teachers choose from the twelve games listed above. Without hand-picked words,
+eligible words are selected automatically up to the chosen word count; games
+contain at most 40 challenges. Oral strategies in the reference document are
+outside this typed-answer release.
 
 Students open their class's **Reading quests**, discover a puzzle word, select it, and
 type the original word. **Check answer** saves correct and incorrect attempts;
@@ -62,8 +123,8 @@ If autoplay is blocked, choose **Resume reading** to start playback.
 
 **Hint** saves hint usage and shows the first letter, length, and any available
 definition. Checked answers and hints resume across sessions. Text that has
-not been checked is not saved. **Finish exercise** becomes available when all
-words are correct; the database independently checks all answers before saving
+not been checked is not saved. The practice finishes automatically when the last
+word is solved (**Finish practice** stays available as a fallback); the database independently checks all answers before saving
 completion. These are reading practice activities, not secure assessments.
 
 Teachers can view current students' solved counts, hint usage, and completion.
@@ -78,8 +139,10 @@ and progress. Mixed games retain their saved individual word effects.
 
 Assignments store a copy of the content and challenge manifest: later library
 edits do not change assigned work. Unassigning hides an activity from students
-and retains its records in the database. Assigning it again creates fresh work.
-The current UI shows active assignments only.
+and retains its records in the database; the notice offers **Undo**. Unassigned
+practices are listed under **Unassigned practices**, where **Assign again**
+restores the same assignment with its student work
+(`restore_reading_assignment`).
 
 ## Database setup
 
@@ -88,6 +151,7 @@ before deploying the frontend:
 
 1. `20260915090000_reading_exercises.sql`
 2. `20260915090100_reading_exercise_presets.sql`
+3. `20261108090000_practice_studio.sql` (studio picks, new games, accepted answers)
 
 Current deletion and narration features also require
 `20261018090000_delete_reading_exercises.sql`,

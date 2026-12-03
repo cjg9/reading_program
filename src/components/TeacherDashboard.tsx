@@ -18,6 +18,7 @@ import { Brand } from "./Brand";
 import { TeacherExercises } from "./TeacherExercises";
 import { ClassWorkspace } from "./ClassWorkspace";
 import { summarizeReading, useReadingOverview } from "../lib/reading-overview";
+import { confirmDiscardDraft } from "../lib/unsaved";
 
 interface TeacherDashboardProps {
   client: SupabaseClient;
@@ -78,6 +79,12 @@ export function TeacherDashboard({ client, user }: TeacherDashboardProps) {
   const [creating, setCreating] = useState(false);
   const [openingClassId, setOpeningClassId] = useState<number | null>(null);
   const [selectedClass, setSelectedClass] = useState<TeacherClass | null>(null);
+  const [classEdit, setClassEdit] = useState<"rename" | "delete" | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [deleteValue, setDeleteValue] = useState("");
+  const [classEditError, setClassEditError] = useState<string | null>(null);
+  const [savingClass, setSavingClass] = useState(false);
+  useEffect(() => { setClassEdit(null); setClassEditError(null); }, [selectedClass?.id]);
   const [signingOut, setSigningOut] = useState(false);
   const [clock, setClock] = useState(Date.now());
   const createDialog = useRef<HTMLDialogElement>(null);
@@ -115,6 +122,29 @@ export function TeacherDashboard({ client, user }: TeacherDashboardProps) {
     const timer = window.setInterval(() => setClock(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Workspace pages are history entries, so the browser's back button steps
+  // between My Classrooms and My Practices instead of leaving the signed-in app.
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => {
+      const next = event.state?.page === "practices" ? "practices" : "classes";
+      setPage(next);
+      if (next === "practices") setSelectedClass(null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  function showPage(next: "classes" | "practices") {
+    if (next !== page) {
+      // Leaving My Practices with an unsaved studio draft asks first.
+      if (!confirmDiscardDraft()) return false;
+      window.history.pushState({ ...window.history.state, page: next, studio: false }, "", window.location.href);
+    }
+    setPage(next);
+    setSelectedClass(null);
+    return true;
+  }
 
   useEffect(() => {
     if (page === "practices") {
@@ -234,8 +264,58 @@ export function TeacherDashboard({ client, user }: TeacherDashboardProps) {
     setOpeningClassId(null);
   }
 
+  async function handleRenameClass(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedClass || savingClass) return;
+    const validationError = validateClassName(renameValue);
+    if (validationError) {
+      setClassEditError(validationError);
+      return;
+    }
+    setSavingClass(true);
+    const { data, error } = await client
+      .from("classes")
+      .update({ name: renameValue.trim() })
+      .eq("id", selectedClass.id)
+      .eq("teacher_id", user.id)
+      .select(classColumns)
+      .single();
+    setSavingClass(false);
+    if (error) {
+      setClassEditError("We could not rename the class. Please try again.");
+      return;
+    }
+    const renamed = data as TeacherClass;
+    setSelectedClass(renamed);
+    setClasses((current) => current.map((item) => (item.id === renamed.id ? renamed : item)));
+    setClassEdit(null);
+  }
+
+  async function handleDeleteClass(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedClass || savingClass || deleteValue.trim() !== selectedClass.name) return;
+    setSavingClass(true);
+    const { error, count } = await client
+      .from("classes")
+      .delete({ count: "exact" })
+      .eq("id", selectedClass.id)
+      .eq("teacher_id", user.id);
+    setSavingClass(false);
+    if (error || count === 0) {
+      setClassEditError("We could not delete the class. Please try again.");
+      return;
+    }
+    const removedName = selectedClass.name;
+    setClasses((current) => current.filter((item) => item.id !== selectedClass.id));
+    setClassEdit(null);
+    setSelectedClass(null);
+    returningToMenu.current = true;
+    setNotice(`“${removedName}” was deleted.`);
+    overview.refresh();
+  }
+
   async function handleSignOut() {
-    if (signingOut) {
+    if (signingOut || !confirmDiscardDraft()) {
       return;
     }
 
@@ -251,10 +331,9 @@ export function TeacherDashboard({ client, user }: TeacherDashboardProps) {
   }
 
   function handleBackToClasses() {
+    if (!showPage("classes")) return;
     returningToMenu.current = true;
-    setPage("classes");
     setActionError(null);
-    setSelectedClass(null);
     overview.refresh();
   }
 
@@ -283,7 +362,7 @@ export function TeacherDashboard({ client, user }: TeacherDashboardProps) {
         </div>
       </nav>
 
-      <aside className="app-sidebar" aria-label="Workspace navigation"><button className={page === "classes" ? "is-active" : ""} aria-current={page === "classes" ? "page" : undefined} onClick={handleBackToClasses}><img src="/design/classes.svg" alt=""/>My Classrooms</button><button className={page === "practices" ? "is-active" : ""} aria-current={page === "practices" ? "page" : undefined} onClick={() => { setPage("practices"); setSelectedClass(null); }}><img src="/design/exercise.svg" alt=""/>My Practices</button><a href="/"><img src="/design/dashboard.svg" alt=""/>About Dot Reading</a><div className="sidebar-help"><strong>Make reading click</strong><p>Invite students in My Classrooms and share word quests from My Practices.</p></div></aside>
+      <aside className="app-sidebar" aria-label="Workspace navigation"><button className={page === "classes" ? "is-active" : ""} aria-current={page === "classes" ? "page" : undefined} onClick={handleBackToClasses}><img src="/design/classes.svg" alt=""/>My Classrooms</button><button className={page === "practices" ? "is-active" : ""} aria-current={page === "practices" ? "page" : undefined} onClick={() => showPage("practices")}><img src="/design/exercise.svg" alt=""/>My Practices</button><a href="/"><img src="/design/dashboard.svg" alt=""/>About Dot Reading</a><div className="sidebar-help"><strong>Make reading click</strong><p>Invite students in My Classrooms and share word quests from My Practices.</p></div></aside>
       {page === "practices" ? (
         <section className="class-workspace" aria-labelledby="practices-heading">
           <h1 ref={practicesHeading} id="practices-heading" tabIndex={-1}>My Practices</h1>
@@ -302,13 +381,39 @@ export function TeacherDashboard({ client, user }: TeacherDashboardProps) {
           <h1 ref={workspaceHeading} id="class-heading" tabIndex={-1}>
             {selectedClass.name}
           </h1>
+          <div className="class-settings">
+            {classEdit === "rename" ? (
+              <form className="class-settings-form" onSubmit={handleRenameClass} noValidate>
+                <label htmlFor="rename-class">New class name</label>
+                <input id="rename-class" value={renameValue} maxLength={CLASS_NAME_MAX_LENGTH} autoComplete="off" disabled={savingClass}
+                  onChange={(event) => { setRenameValue(event.target.value); setClassEditError(null); }} autoFocus />
+                <button className="primary-button" type="submit" disabled={savingClass}>{savingClass ? "Saving..." : "Save name"}</button>
+                <button className="text-button" type="button" disabled={savingClass} onClick={() => setClassEdit(null)}>Cancel</button>
+              </form>
+            ) : classEdit === "delete" ? (
+              <form className="class-settings-form exercise-confirm" onSubmit={handleDeleteClass} noValidate>
+                <p>Deleting “{selectedClass.name}” removes every student from it and permanently deletes its practices, student work, and invitations. Students keep their accounts. This cannot be undone.</p>
+                <label htmlFor="delete-class">Type the class name to confirm</label>
+                <input id="delete-class" value={deleteValue} autoComplete="off" disabled={savingClass}
+                  onChange={(event) => { setDeleteValue(event.target.value); setClassEditError(null); }} autoFocus />
+                <button className="secondary-button danger-button" type="submit" disabled={savingClass || deleteValue.trim() !== selectedClass.name}>{savingClass ? "Deleting..." : "Delete class"}</button>
+                <button className="text-button" type="button" disabled={savingClass} onClick={() => setClassEdit(null)}>Cancel</button>
+              </form>
+            ) : (
+              <>
+                <button className="text-button" type="button" onClick={() => { setClassEdit("rename"); setRenameValue(selectedClass.name); setClassEditError(null); }}>Rename class</button>
+                <button className="text-button danger-button" type="button" onClick={() => { setClassEdit("delete"); setDeleteValue(""); setClassEditError(null); }}>Delete class</button>
+              </>
+            )}
+            {classEditError && <p className="error-message" role="alert">{classEditError}</p>}
+          </div>
           <p>
             Manage your students and follow their reading progress.
           </p>
           <time dateTime={selectedClass.last_accessed_at}>
             Last accessed: {formatRelativeTime(selectedClass.last_accessed_at, clock)}
           </time>
-          <ClassWorkspace key={selectedClass.id} client={client} classId={selectedClass.id} onOpenPractices={() => { setPage("practices"); setSelectedClass(null); }} />
+          <ClassWorkspace key={selectedClass.id} client={client} classId={selectedClass.id} onOpenPractices={() => showPage("practices")} />
           {actionError && (
             <p className="error-message workspace-message" aria-live="polite">
               {actionError}
@@ -366,7 +471,7 @@ export function TeacherDashboard({ client, user }: TeacherDashboardProps) {
                     >
                       <span className="class-tile-topline"><span className="status-badge">Active</span><img src="/design/chevron-right.svg" alt=""/></span>
                       <span className="class-tile-name">{teacherClass.name}</span>
-                      {!overview.loading && !overview.error && <span className="class-metrics"><span><img src="/design/users.svg" alt=""/>{overview.members.filter(m=>m.class_id===teacherClass.id).length} students</span><span>Practice completion <strong>{summarizeReading(overview.members.filter(m=>m.class_id===teacherClass.id),overview.assignments.filter(a=>a.class_id===teacherClass.id),overview.progress).rate}%</strong></span><progress aria-label={`${teacherClass.name} practice completion`} value={summarizeReading(overview.members.filter(m=>m.class_id===teacherClass.id),overview.assignments.filter(a=>a.class_id===teacherClass.id),overview.progress).rate} max={100}/></span>}
+                      {!overview.loading && !overview.error && <span className="class-metrics"><span><img src="/design/users.svg" alt=""/>{(count => `${count} ${count === 1 ? "student" : "students"}`)(overview.members.filter(m=>m.class_id===teacherClass.id).length)}</span><span>Practice completion <strong>{summarizeReading(overview.members.filter(m=>m.class_id===teacherClass.id),overview.assignments.filter(a=>a.class_id===teacherClass.id),overview.progress).rate}%</strong></span><progress aria-label={`${teacherClass.name} practice completion`} value={summarizeReading(overview.members.filter(m=>m.class_id===teacherClass.id),overview.assignments.filter(a=>a.class_id===teacherClass.id),overview.progress).rate} max={100}/></span>}
                       <time
                         className="class-tile-detail"
                         dateTime={teacherClass.last_accessed_at}

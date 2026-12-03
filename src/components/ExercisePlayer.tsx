@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { exerciseChallenges, cleanWord, completedChallenges, correctAnswer, emptyProgress, passageSentences, splitPassage, strategies, type ExerciseContent, type ExerciseProgress } from "../lib/exercises";
-import {ReadAloud} from "./ReadAloud";
+import { exerciseChallenges, bareToken, challengeCorrect, completedChallenges, emptyProgress, normalizeAnswer, passageSentences, practiceGames, practiceInstruction, splitPassage, type Challenge, type ExerciseContent, type ExerciseProgress } from "../lib/exercises";
+import {ReadAloud, type HeardWord} from "./ReadAloud";
 
 interface Props {
   content:ExerciseContent;
@@ -9,6 +9,14 @@ interface Props {
   preview?:boolean;
   assignmentId?:string;
   onSave?:(progress:ExerciseProgress,finish:boolean)=>Promise<void>;
+}
+const prefixOf=(token:string)=>token.match(/^[^\p{L}\p{N}]*/u)?.[0]??"";
+const suffixOf=(token:string)=>token.match(/[^\p{L}\p{N}]*$/u)?.[0]??"";
+function describe(challenge:Challenge,position:number,produce:boolean):string {
+  if(challenge.effect==="missing")return `Challenge ${position}: missing word`;
+  if(challenge.effect==="punctuation")return `Challenge ${position}: missing punctuation after ${challenge.shown}`;
+  if(produce)return `Challenge ${position}: a synonym for ${challenge.shown}`;
+  return `Challenge ${position}: ${challenge.shown}`;
 }
 export function ExercisePlayer({content,initialProgress,completed=false,preview=false,assignmentId,onSave}:Props) {
   const challenges=useMemo(()=>exerciseChallenges(content),[content]);
@@ -21,9 +29,10 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
   const sentences=useMemo(()=>passageSentences(content.passage),[content.passage]);
   const [spoken,setSpoken]=useState<number|null>(null);
   const [listenFrom,setListenFrom]=useState<{index:number;requestId:number}|undefined>();
+  const [hearWord,setHearWord]=useState<HeardWord|undefined>();
   // Sentences with correctly answered words play from their saved corrected clips.
   const corrections=useMemo(()=>sentences.flatMap(sentence=>{
-    const solvedHere=challenges.filter(c=>c.index>=sentence.start&&c.index<=sentence.end&&correctAnswer(progress.answers[c.index]??"",c.word));
+    const solvedHere=challenges.filter(c=>c.index>=sentence.start&&c.index<=sentence.end&&challengeCorrect(c,progress.answers[c.index]));
     return solvedHere.length?[{sentenceStart:sentence.start,answers:Object.fromEntries(solvedHere.map(c=>[c.index,progress.answers[c.index]]))}]:[];
   }),[sentences,challenges,progress.answers]);
   const listen=(index:number)=>setListenFrom(current=>({index,requestId:(current?.requestId??0)+1}));
@@ -37,11 +46,13 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
   const active=challenges.find(c=>c.index===selected);
   const solved=completedChallenges(content,progress);
   const byIndex=new Map(challenges.map(c=>[c.index,c]));
+  const produce=content.synonymMode==="produce";
+  const isProduce=(challenge:Challenge)=>challenge.effect==="synonym"&&produce;
   const spokenParts=useMemo(()=>splitPassage(content.passage).map((token,index)=>{
     const c=challenges.find(c=>c.index===index);
-    if(!c||correctAnswer(progress.answers[index]??"",c.word))return {text:token,index};
+    if(!c||challengeCorrect(c,progress.answers[index]))return {text:token,index};
     const text=c.effect==="missing"?"blank":c.effect==="endings"?c.shown.replace(/_/g,""):c.shown.replace(/_/g," blank ");
-    return {text:`${token.match(/^[^\p{L}\p{N}]*/u)?.[0]??""}${text}${token.match(/[^\p{L}\p{N}]*$/u)?.[0]??""}`,index};
+    return {text:`${prefixOf(token)}${text}${suffixOf(token)}`,index};
   }),[content.passage,challenges,progress.answers]);
   function select(index:number) { focusAnswer.current=true;setSelected(index); setAnswer(progress.answers[index]??""); setFeedback(""); setError(""); answerInput.current?.focus(); }
   async function persist(next:ExerciseProgress,finish=false) {
@@ -53,40 +64,62 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
   }
   async function check() {
     if(!active || !answer.trim())return;
-    const next={...progress,answers:{...progress.answers,[active.index]:cleanWord(answer.trim())}};
-    if(await persist(next)) {
-      if(correctAnswer(answer,active.word)){
-        setFeedback("Correct, you got it! Listen to the sentence with your corrected word.");
+    const next:ExerciseProgress={...progress,answers:{...progress.answers,[active.index]:normalizeAnswer(answer,active.word)}};
+    // The last correct answer finishes the practice, so students do not have to find a separate button.
+    const last=challengeCorrect(active,answer)&&challenges.every(c=>challengeCorrect(c,next.answers[c.index]));
+    if(await persist(next,last)) {
+      if(challengeCorrect(active,answer)){
+        setFeedback(last?"Correct! That was the last puzzle word.":"Correct, you got it! Listen to the sentence with your corrected word.");
         const sentence=sentences.find(s=>active.index>=s.start&&active.index<=s.end);
         if(sentence)setReread(current=>({parts:tokens.flatMap((text,index)=>index>=sentence.start&&index<=sentence.end?[{text,index}]:[]),requestId:(current?.requestId??0)+1}));
-      }else setFeedback("Not quite yet. Reread the sentence or try a hint.");
+      }else setFeedback(active.effect==="punctuation"?"Not quite yet. Read the sentence aloud and listen for the pause.":isProduce(active)?"Not quite yet. Think of another word with the same meaning.":"Not quite yet. Reread the sentence or try a hint.");
     }
   }
   async function hint() {
     if(!active)return;
     await persist({...progress,hints:[...new Set([...progress.hints,active.index])]});
   }
+  function hear(challenge:Challenge){
+    const sentence=sentences.find(s=>challenge.index>=s.start&&challenge.index<=s.end);
+    if(!sentence)return;
+    setHearWord(current=>({index:challenge.index,word:challenge.word,sentenceStart:sentence.start,requestId:(current?.requestId??0)+1}));
+  }
+  const definitionOf=(challenge:Challenge)=>content.vocabulary[challenge.effect==="synonym"?bareToken(tokens[challenge.index]).toLowerCase():challenge.word]?.definition;
+  const guidance=practiceGames(content,challenges).length>1?"Select a highlighted word, type your answer, and check it."
+    :content.strategy==="synonym"&&produce?"Select a highlighted word to begin."
+    :content.strategy==="endings"?"Listen for words that sound unfinished. Hover over or select a word to reveal the missing spaces, then type the complete word."
+    :content.strategy==="punctuation"?"Some punctuation marks are missing. Select a highlighted word and type the mark that belongs after it."
+    :content.strategy==="scramble"?"Hover over a mixed-up word to see its definition, or select it to hear how it sounds."
+    :content.strategy==="backwards"?"Each backwards sentence reads from right to left. Select a word and type it the right way round."
+    :"Look for puzzle words as you read. Select one, type the original, and check your answer.";
   return <section className="exercise-player" aria-label="Reading activity">
     <div className="exercise-player-heading"><div><p className="eyebrow">{preview?"Teacher preview":"Word quest"}</p><h2>{content.title}</h2></div>
       <span className="exercise-count">{solved} / {challenges.length} solved</span></div>
-    <p>{strategies[content.strategy].instruction} {content.strategy==="endings"?"Listen for words that sound unfinished. Hover over or select a word to reveal the missing spaces, then type the complete word.":"Look for puzzle words as you read. Select one, type the original, and check your answer."}</p>
+    <p>{practiceInstruction(content,challenges)} {guidance}</p>
     <button type="button" className="text-button" aria-expanded={showCount} onClick={()=>setShowCount(value=>!value)}>How many puzzle words?</button>
     {showCount&&<p className="word-hint">There {challenges.length===1?"is":"are"} {challenges.length} puzzle {challenges.length===1?"word":"words"} in this practice.</p>}
-    <ReadAloud content={{...content,challenges}} answers={progress.answers} parts={spokenParts} assignmentId={assignmentId} onWord={setSpoken} sentence={reread} corrections={corrections} listenFrom={listenFrom}/>
+    <ReadAloud content={{...content,challenges}} answers={progress.answers} parts={spokenParts} assignmentId={assignmentId} onWord={setSpoken} sentence={reread} corrections={corrections} listenFrom={listenFrom} hearWord={hearWord}/>
     <progress aria-label="Words solved" value={solved} max={Math.max(challenges.length,1)} />
     <div className={`exercise-play-area ${finished?"is-finished":""}`}><div className="reading-passage">{(()=>{
-      const renderToken=(token:string,index:number)=>{
+      const renderToken=(token:string,index:number,reversed=false)=>{
       const challenge=byIndex.get(index);
       if(!challenge)return token.trim()
         ?<span key={index} className={`reading-token is-listenable${spoken===index?" is-spoken":""}`} title="Listen from here" onClick={()=>listen(index)}>{token}</span>
         :<span key={index} className="reading-token">{token}</span>;
-      const done=correctAnswer(progress.answers[index]??"",challenge.word);
-      return <span key={index}>{token.match(/^[^\p{L}\p{N}]*/u)?.[0]}<button type="button" disabled={busy}
-        className={`reading-word ${challenge.effect==="endings"&&!done?"missing-ending":""} ${done?"is-solved":""} ${selected===index?"is-selected":""} ${spoken===index?"is-spoken":""}`}
-        aria-label={done?`Solved word: ${challenge.word}`:`Challenge ${challenges.indexOf(challenge)+1}: ${challenge.effect==='missing'?'missing word':challenge.shown}`}
-        aria-pressed={selected===index} onClick={()=>select(index)}>
-        {done?token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,""):challenge.effect==="endings"?<>{token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,"").slice(0,challenge.shown.replace(/_/g,"").length)}<span className="ending-spaces">{challenge.shown.match(/_+$/)?.[0]}</span></>:challenge.effect==="upside"&&challenge.sentenceStart===undefined?<span className="word-upside">{challenge.shown}</span>:challenge.shown}
-      </button>{challenge.effect==="synonym"&&content.vocabulary[challenge.word]?.definition&&<span className="synonym-definition"> [{content.vocabulary[challenge.word].definition}]</span>}{token.match(/[^\p{L}\p{N}]*$/u)?.[0]}</span>;
+      const done=challengeCorrect(challenge,progress.answers[index]);
+      const definition=challenge.effect==="scramble"&&!done?definitionOf(challenge):undefined;
+      const before=reversed?suffixOf(token):prefixOf(token);
+      const after=challenge.effect==="punctuation"&&!done?"":reversed?prefixOf(token):suffixOf(token);
+      const body=done?bareToken(token)
+        :challenge.effect==="endings"?<>{bareToken(token).slice(0,challenge.shown.replace(/_/g,"").length)}<span className="ending-spaces">{challenge.shown.match(/_+$/)?.[0]}</span></>
+        :challenge.effect==="punctuation"?<>{challenge.shown}<span className="punctuation-blank" aria-hidden="true">▢</span></>
+        :challenge.effect==="upside"&&challenge.sentenceStart===undefined?<span className="word-upside">{challenge.shown}</span>
+        :challenge.shown;
+      return <span key={index}>{before}<button type="button" disabled={busy}
+        className={`reading-word ${challenge.effect==="endings"&&!done?"missing-ending":""} ${challenge.effect==="punctuation"&&!done?"missing-punctuation":""} ${done?"is-solved":""} ${selected===index?"is-selected":""} ${spoken===index?"is-spoken":""}`}
+        aria-label={done?`Solved word: ${bareToken(token)}`:describe(challenge,challenges.indexOf(challenge)+1,isProduce(challenge))}
+        title={definition} aria-pressed={selected===index} onClick={()=>select(index)}>{body}</button>
+        {!done&&challenge.effect==="synonym"&&definitionOf(challenge)&&<span className="synonym-definition"> [{definitionOf(challenge)}]</span>}{after}</span>;
       };
       const groups=new Map<number,{end:number;indexes:number[]}>();
       for(const challenge of challenges){
@@ -109,8 +142,10 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
       for(let index=start;index<=end;index++){
         const group=groups.get(index);
         if(group){
-          const done=group.indexes.every(i=>correctAnswer(progress.answers[i]??"",byIndex.get(i)!.word));
-          passage.push(<span key={index} className={done?"restored-sentence":"sentence-upside"}>{tokens.slice(index,group.end+1).map((token,offset)=>renderToken(token,index+offset))}</span>);
+          const done=group.indexes.every(i=>challengeCorrect(byIndex.get(i)!,progress.answers[i]));
+          const backwards=byIndex.get(group.indexes[0])?.effect==="backwards";
+          const rendered=tokens.slice(index,group.end+1).map((token,offset)=>renderToken(token,index+offset,backwards&&!done));
+          passage.push(<span key={index} className={done?"restored-sentence":backwards?"sentence-backwards":"sentence-upside"}>{backwards&&!done?rendered.reverse():rendered}</span>);
           index=group.end;
         }else passage.push(renderToken(tokens[index],index));
       }
@@ -119,19 +154,21 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
     })()}</div>
     {!finished&&!active&&<p className="word-answer people-help">Look for a puzzle word in the passage and select it to begin.</p>}
     {!finished && active && <form className="word-answer" onSubmit={event=>{event.preventDefault(); void check();}}>
-      <label htmlFor="word-answer">Original word for challenge {challenges.indexOf(active)+1}</label>
+      <label htmlFor="word-answer">{active.effect==="punctuation"?`Punctuation mark for challenge ${challenges.indexOf(active)+1}`:isProduce(active)?`A synonym for “${active.shown}” (challenge ${challenges.indexOf(active)+1})`:`Original word for challenge ${challenges.indexOf(active)+1}`}</label>
       <div className="exercise-actions"><input ref={answerInput} id="word-answer" value={answer} maxLength={100} autoComplete="off" autoCapitalize="none" spellCheck={false}
         disabled={busy} onChange={event=>{setAnswer(event.target.value);setFeedback("");}} />
         <button type="submit" className="primary-button" disabled={busy||!answer.trim()}>{busy?"Saving...":"Check answer"}</button>
-        <button type="button" className="secondary-button" disabled={busy||progress.hints.includes(active.index)} onClick={()=>void hint()}>Hint</button></div>
-      {progress.hints.includes(active.index) && <p className="word-hint">Starts with “{active.word[0]}” and has {active.word.length} letters.
-        {content.vocabulary[active.word]?.definition && ` ${content.vocabulary[active.word].definition}`}</p>}
+        <button type="button" className="secondary-button" disabled={busy||progress.hints.includes(active.index)} onClick={()=>void hint()}>Hint</button>
+        {active.effect==="scramble"&&<button type="button" className="secondary-button" disabled={busy} onClick={()=>hear(active)}>Hear this word</button>}</div>
+      {active.effect==="scramble"&&definitionOf(active)&&<p className="people-help">Definition: {definitionOf(active)}</p>}
+      {progress.hints.includes(active.index) && <p className="word-hint">{active.effect==="punctuation"?"It is one of these marks: . , ! ? ; or :":`${isProduce(active)?"One synonym starts":"Starts"} with “${active.word[0]}” and has ${active.word.length} letters.`}
+        {!isProduce(active)&&content.vocabulary[active.word]?.definition && ` ${content.vocabulary[active.word].definition}`}</p>}
       <p className="people-help">{preview?"Preview only. Answers do not create student records.":"Checked answers and hints are saved. You can return to this practice later."}</p>
       <div role="status">{feedback && <p>{feedback}</p>}</div>
-
+      {error && <p role="alert" className="error-message">{error}</p>}
     </form>}</div>
-    <div role="status">{finished && <p className="exercise-finished">Quest complete! You restored all {challenges.length} words.</p>}</div>
-    {error && <p role="alert" className="error-message">{error}</p>}
+    <div role="status">{finished && <p className="exercise-finished">Quest complete! {produce&&challenges.every(c=>c.effect==="synonym")?`You found a synonym for ${challenges.length===1?"the word":`all ${challenges.length} words`}.`:challenges.length===1?"You solved the puzzle word.":`You solved all ${challenges.length} puzzle words.`}</p>}</div>
+    {!finished&&!active&&error && <p role="alert" className="error-message">{error}</p>}
     {!finished && <button type="button" className="primary-button" disabled={busy||solved!==challenges.length||!challenges.length}
       onClick={()=>void persist(progress,true)}>Finish practice</button>}
   </section>;

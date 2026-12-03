@@ -218,6 +218,9 @@ The current ordered application history is:
 | `20261018090000_delete_reading_exercises.sql` | Delete saved practices while retaining assigned work |
 | `20261018100000_narration_cache.sql` | Private audio bucket, cache, usage/budgets and reservation RPC |
 | `20261019090000_published_narration.sql` | Publications, pinned audio, current assignment signature |
+| `20261103090000_starter_narration_limits.sql` | Starter-plan narration budgets |
+| `20261108090000_practice_studio.sql` | Studio picks, punctuation/blend games, optional vocabulary fields, accepted answers |
+| `20261202090000_assignment_versions_and_class_settings.sql` | Replace/restore assignment versions; teacher class rename and delete |
 
 These are source files under [supabase/migrations](../supabase/migrations/).
 Applied hosted history must be checked separately. SQL run manually in a hosted

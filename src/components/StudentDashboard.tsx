@@ -161,6 +161,28 @@ export function StudentDashboard({ client, user }: StudentDashboardProps) {
     void loadClasses();
   }, [loadClasses]);
 
+  // The open class is a history entry: Back returns to the class list, and a refresh reopens the class.
+  const classesRef = useRef<StudentClass[]>([]);
+  classesRef.current = classes;
+  const restoredFromHistory = useRef(false);
+  useEffect(() => {
+    if (loadingClasses || restoredFromHistory.current) return;
+    restoredFromHistory.current = true;
+    const saved = window.history.state?.studentClass;
+    const match = classes.find((item) => item.class_id === saved);
+    if (match) setSelectedClass(match);
+  }, [loadingClasses, classes]);
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => {
+      const id = event.state?.studentClass;
+      const match = classesRef.current.find((item) => item.class_id === id) ?? null;
+      if (!match) returningToMenu.current = true;
+      setSelectedClass(match);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 60_000);
     return () => window.clearInterval(timer);
@@ -216,6 +238,9 @@ export function StudentDashboard({ client, user }: StudentDashboardProps) {
       ),
     );
     setSelectedClass(openedClass);
+    if (window.history.state?.studentClass !== openedClass.class_id) {
+      window.history.pushState({ ...window.history.state, studentClass: openedClass.class_id, practice: null }, "", window.location.href);
+    }
     setClock(Date.now());
     setOpeningClassId(null);
   }
@@ -227,6 +252,7 @@ export function StudentDashboard({ client, user }: StudentDashboardProps) {
 
     setSigningOut(true);
     setActionError(null);
+    window.history.replaceState({ ...window.history.state, studentClass: null, practice: null }, "", window.location.href);
 
     const { error } = await client.auth.signOut({ scope: "local" });
 
@@ -240,6 +266,9 @@ export function StudentDashboard({ client, user }: StudentDashboardProps) {
     returningToMenu.current = true;
     setActionError(null);
     setSelectedClass(null);
+    if (window.history.state?.studentClass) {
+      window.history.pushState({ ...window.history.state, studentClass: null, practice: null }, "", window.location.href);
+    }
   }
 
   const firstLetter = user.email?.charAt(0).toUpperCase() ?? "S";

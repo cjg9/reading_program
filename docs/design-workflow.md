@@ -2,7 +2,7 @@
 
 Design reference: [Dot Reading in Figma](https://www.figma.com/design/tfTA46pQ1s1YHtvB10qrkg/Dot-Reading?node-id=40-2).
 File key: `tfTA46pQ1s1YHtvB10qrkg`. Current page: **Current app — Nov 3, 2026**
-(`40:2`). The earlier concept page was renamed **Original concept (Sept 2026)** (`0:1`)
+(`40:2`; screens 05, 08, 10 and 13 re-captured December 2, 2026). The earlier concept page was renamed **Original concept (Sept 2026)** (`0:1`)
 and is history only.
 
 ## Current app page — November 3, 2026
@@ -19,14 +19,17 @@ it one-to-one, including the five screens the concept never had.
 | 02 | Teacher portal `/teacher` | `44:2` | `55:2` | `AuthForm.tsx` |
 | 03 | Student portal `/student` | `45:2` | `56:2` | `AuthForm.tsx` |
 | 04 | Teacher classrooms | `41:2` | `57:2` | `TeacherDashboard.tsx` |
-| 05 | Class overview | `46:2` | `58:2` | `TeacherDashboard.tsx` |
+| 05 | Class overview | `87:2` | `88:2` | `TeacherDashboard.tsx` |
 | 06 | Class students | `47:2` | `59:2` | `ClassPeople.tsx` |
 | 07 | Class statistics | `48:2` | `60:2` | `ClassInsights.tsx` |
-| 08 | My Practices | `49:2` | `61:2` | `TeacherExercises.tsx` |
-| 09 | Practice preview | `72:2` | `73:2` | `TeacherExercises.tsx`, `ElevenLabsReadAloud.tsx` |
-| 10 | Practice customize | `51:2` | `63:2` | `TeacherExercises.tsx` |
+| 08 | My Practices | `89:2` | `90:2` | `TeacherExercises.tsx` |
+| 09 | Practice preview | `77:2` | `78:2` | `TeacherExercises.tsx`, `ElevenLabsReadAloud.tsx` |
+| 10 | Practice studio · Gamify (word inspector open) | `91:2` | `92:2` | `PracticeStudio.tsx` |
 | 11 | Student classes | `52:2` | `64:2` | `StudentDashboard.tsx` |
 | 12 | Student class | `53:2` | `65:2` | `StudentDashboard.tsx` |
+| 13 | Practice studio · Passage | `93:2` | `94:2` | `PracticeStudio.tsx` |
+
+The snapshot script captures screens 08–10 and 13 with `npm.cmd run figma:snapshot -- <outDir> 08 09 10 13`.
 
 Not yet on the page: the assigned student practice player, narration playback states,
 and the corrected-sentence feedback. They need a published practice, which needs
@@ -45,6 +48,18 @@ Every UI change updates Figma in the same task:
 
 Design changes made in Figma first are implemented in React, then the frame is
 re-captured so the page always mirrors the shipped app.
+
+## Practice studio — November 8, 2026
+
+Practice creation became a two-phase studio: a passage phase (title, passage,
+counts, narration cap, library picker) and a gamify phase (clickable passage
+canvas with automatic or hand-picked words/sentences, a game picker grouped as
+word / sentence / still-deciding, a word inspector for per-word twists and
+details, student view, legend, and a sticky save bar with inline errors). Frames
+08, 09 and 10 were replaced in place and frame 13 was added; node IDs are in the
+table above. Each frame was compared with the app screenshot after import. Known
+capture limits: the sticky inspector renders at its natural height, and effect
+colors come through as flattened fills.
 
 ## Current implementation reference — November 2, 2026
 

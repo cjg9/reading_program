@@ -67,7 +67,9 @@ does not mean the app uses them. No Realtime subscription was found.
 [index.html](../index.html) -> [main.tsx](../src/main.tsx) ->
 [App.tsx](../src/App.tsx) -> [AuthProvider](../src/auth/AuthProvider.tsx).
 Routing uses `window.location.pathname`, ordinary links, and component state;
-there is no router dependency. Class selections and practices are not URL routes.
+there is no router dependency. Class selections and practices are not URL routes,
+but the teacher workspace pushes history entries for My Classrooms, My Practices
+and the practice studio so the browser's back button steps between them.
 
 | Path | Current behavior |
 | --- | --- |
@@ -91,10 +93,11 @@ unavailable profiles have separate setup/error/retry screens.
 | Class workspace | [ClassWorkspace.tsx](../src/components/ClassWorkspace.tsx) | Overview, Students, Statistics; keeps invitation panel mounted across tabs |
 | People and invitations | [ClassPeople.tsx](../src/components/ClassPeople.tsx), [InviteTable.tsx](../src/components/InviteTable.tsx) | Named roster, sends/retries, revoke, confirmed removal |
 | Invitation acceptance | [InvitationPage.tsx](../src/components/InvitationPage.tsx) | Preserves invite through signup/confirmation; removes token from current history entry after joining |
-| Teacher practice library | [TeacherExercises.tsx](../src/components/TeacherExercises.tsx) | Create/edit/customize/preview/delete; distribute to selected classes; unassign and view progress |
+| Teacher practice library | [TeacherExercises.tsx](../src/components/TeacherExercises.tsx) | Library, preview, delete; distribute to selected classes; unassign and view progress; errors shown beside the control that failed |
+| Practice studio | [PracticeStudio.tsx](../src/components/PracticeStudio.tsx) | Two phases: passage, then gamify; click-to-pick words/sentences, per-word twists and details, student view |
 | Student assignments | [StudentExercises.tsx](../src/components/StudentExercises.tsx) | Active class assignments; checked answers/hints and completion through RPC |
 | Game engine/player | [exercises.ts](../src/lib/exercises.ts), [ExercisePlayer.tsx](../src/components/ExercisePlayer.tsx) | Challenge generation, saved manifests, answer checks, hints, preview |
-| Narration | [ReadAloud.tsx](../src/components/ReadAloud.tsx), [ElevenLabsReadAloud.tsx](../src/components/ElevenLabsReadAloud.tsx), [narration.ts](../src/lib/narration.ts) | Cached audio, clock-based highlighting, sentence/position controls |
+| Narration | [ReadAloud.tsx](../src/components/ReadAloud.tsx), [ElevenLabsReadAloud.tsx](../src/components/ElevenLabsReadAloud.tsx), [narration.ts](../src/lib/narration.ts) | Cached audio, clock-based highlighting, listen from any word, single-word playback from corrected clips |
 | Statistics | [reading-overview.ts](../src/lib/reading-overview.ts), [ClassInsights.tsx](../src/components/ClassInsights.tsx) | Completion from current memberships and active assignments |
 
 Selections, searches, invitation drafts, and unsaved practice drafts are React
@@ -123,7 +126,9 @@ exceptions to a naive CRUD approach:
 
 - Teacher roster reads use `class_roster_named`; direct membership SELECT is
   student-self only and returns no rows for teachers.
-- Class creation uses an allowed `classes.name` insert; class/membership access
+- Class creation uses an allowed `classes.name` insert. Owning teachers may
+  rename (`classes.name` update) and delete their classes; deleting cascades to
+  memberships, invitations and assignments. Other class/membership access
   updates are limited to `last_accessed_at`. Membership enrollment/deletion uses
   authorized functions, not browser inserts/deletes.
 - Practice, assignment, and progress mutations use SQL functions with validation.
@@ -182,13 +187,15 @@ lists argument names in order; defaults are noted.
 | `prepare_named_class_invitation` | Above plus `p_first_name`, `p_last_name` | Service-only named send preparation; used by current mail function |
 | `save_reading_exercise` | `p_content`, `p_exercise_id=null` | Teacher create/update own practice |
 | `delete_reading_exercise` | `p_exercise_id` | Teacher delete own saved non-preset practice |
-| `assign_reading_exercise` | `p_class_id`, `p_exercise_id`, `p_narration_id=null` | Owner; requires ready matching narration for publication |
+| `assign_reading_exercise` | `p_class_id`, `p_exercise_id`, `p_narration_id=null`, `p_replace=false` | Owner; requires ready matching narration. Same content returns the active assignment; different content raises hint `older_version` unless `p_replace` archives the old one |
 | `unassign_reading_exercise` | `p_assignment_id` | Owner archives assignment |
+| `restore_reading_assignment` | `p_assignment_id` | Owner un-archives an assignment with its student work; hint `active_version` if another version is active |
 | `save_exercise_progress` | `p_assignment_id`, `p_progress`, `p_complete=false` | Current student member; checked save/completion |
 | `reserve_narration` | `p_key`, `p_user`, `p_characters` | Service-only serialized cache reservation and quotas |
 
-The latest assignment RPC has three arguments. The publication migration drops
-the old two-argument version. A null narration default does not permit new
+The latest assignment RPC has four arguments
+(`20261202090000_assignment_versions_and_class_settings.sql`); earlier migrations
+dropped the older signatures. A null narration default does not permit new
 publication without a matching ready recording.
 
 ## End-to-end flows
@@ -226,9 +233,14 @@ invitations and deletes only the selected membership; a fresh invitation can rej
 
 ### Practices, assignment snapshots, and student work
 
-One original Dog Detectives passage has four seeded game variants. Ten strategy
-keys are `missing`, `endings`, `upside`, `scramble`, `digraphs`, `backwards`,
-`nonsense`, `synonym`, `definition`, `mixed`. See [game definitions](../src/lib/exercises.ts).
+One original Dog Detectives passage has four seeded game variants. Twelve strategy
+keys are `missing`, `endings`, `digraphs`, `blends`, `scramble`, `punctuation`,
+`synonym`, `definition`, `upside`, `backwards`, `nonsense`, `mixed`. See
+[game definitions](../src/lib/exercises.ts) and the [studio notes](exercises.md#the-practice-studio).
+Content may carry studio fields: `marks` (picked token positions with optional
+per-word `effect`), `sentenceMarks`, `wordCount`, `synonymMode`, and per-word
+`accepted` synonyms; challenges may carry `accepted`, and `save_exercise_progress`
+accepts the challenge word or any accepted alternative.
 
 Create/customize -> validate -> save content plus `challenges` manifest -> prepare
 narration for the owned saved exercise -> assign independently to each selected
@@ -252,7 +264,8 @@ immutable. Incomplete saves from multiple tabs use the last successful save.
 Answers exist in client-visible content: this is practice, not secure assessment.
 
 Content validation allows a title up to 120 characters, passage 40–20,000
-characters, up to 50 target/priority words and at most 40 challenges. Narration's
+characters, up to 50 target/priority words, up to 60 marks and at most 40
+challenges. Vocabulary synonym/definition may be empty since the studio migration. Narration's
 5,000 spoken-character cap is stricter than the editor's passage cap.
 
 ### Narration, storage, and cost controls

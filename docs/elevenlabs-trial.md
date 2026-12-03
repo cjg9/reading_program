@@ -95,7 +95,9 @@ A private content-addressed cache covers text, voice, model, settings and format
 Concurrent requests share a reservation, and retries after a successfully stored
 recording reuse it. Failed or timed-out provider attempts count conservatively;
 exactly-once provider billing cannot be guaranteed across network failures before
-storage succeeds. Preview and corrected-sentence requests can trigger generation on cache misses. Repeat listening creates
+storage succeeds. Preview and corrected-sentence requests can trigger generation on cache misses, including
+**Hear this word** in mixed-up letters, which plays one word from its sentence's
+corrected clip (the same clip a correct answer splices in). Repeat listening creates
 storage/network traffic, not ElevenLabs generation charges. Keep a restricted
 provider-key credit cap as an additional limit.
 

@@ -11,6 +11,18 @@ export function recordedParts(content:PassageContent){
     return {text:`${token.match(/^[^\p{L}\p{N}]*/u)?.[0]??""}${spoken}${token.match(/[^\p{L}\p{N}]*$/u)?.[0]??""}`,index};
   });
 }
+const ABBREVIATION=/^(?:mr|mrs|ms|dr|st|jr|sr|prof|mt|ft|vs|etc|e\.g|i\.e|[a-z])\.$/i;
+/** Sentence ranges matching the app's: a period after a title or initial ("Mr. Lee") does not end a sentence. */
+export function sentenceSegments(passage:string){
+  const merged:{index:number;segment:string}[]=[];
+  for(const {index,segment} of new Intl.Segmenter("en",{granularity:"sentence"}).segment(passage)){
+    const previous=merged[merged.length-1];
+    const last=previous?.segment.trimEnd().split(/\s+/).pop()?.replace(/^[^\p{L}]+/u,"")??"";
+    if(previous&&!/\n[\t ]*\n/.test(previous.segment)&&ABBREVIATION.test(last))previous.segment+=segment;
+    else merged.push({index,segment});
+  }
+  return merged;
+}
 export interface Publication {id:string;content:PassageContent;cache_key:string}
 interface Dependencies {
   teacher?:(jwt:string,user:string)=>Promise<boolean>;
@@ -49,7 +61,7 @@ export function createPublicationHandler(deps:Dependencies){
           const start=body.sentenceStart;
           let offset=0;
           const offsets=tokens.map(text=>{const begin=offset;offset+=text.length;return begin;});
-          const segment=Array.from(new Intl.Segmenter("en",{granularity:"sentence"}).segment(content.passage)).find(s=>offsets[start]>=s.index&&offsets[start]<s.index+s.segment.length);
+          const segment=sentenceSegments(content.passage).find(s=>offsets[start]>=s.index&&offsets[start]<s.index+s.segment.length);
           if(!Number.isInteger(start)||!segment)return reply(400,{error:"Choose a sentence from this passage."});
           parts=parts.filter(p=>offsets[p.index]>=segment.index&&offsets[p.index]<segment.index+segment.segment.trimEnd().length).map(p=>{
             const answer=body.answers?.[p.index];

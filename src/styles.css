@@ -35,7 +35,7 @@ body {
 body { min-height: 100vh; }
 button, input { font: inherit; }
 button { cursor: pointer; }
-button:disabled { cursor: wait; }
+button:disabled { cursor: not-allowed; }
 
 .auth-layout {
   display: grid;
@@ -890,7 +890,7 @@ blockquote cite {
 .people-panel h2 { font-size: 1.6rem; margin: 0 0 12px; }
 .invite-toggle { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .invite-toggle:focus-visible { outline: 2px solid #2f614c; outline-offset: 6px; border-radius: 4px; }
-.invite-toggle:disabled { cursor: wait; }
+.invite-toggle:disabled { cursor: not-allowed; }
 .invite-chevron { font-size: 1rem; }
 .invite-batch .invite-toggle { padding: 12px 0; font-weight: 700; }
 .people-panel h3 { margin-top: 2rem; }

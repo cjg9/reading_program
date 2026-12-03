@@ -103,10 +103,17 @@ for (const [size, viewport] of Object.entries(sizes)) {
       await page.locator('[aria-label="Practice preview"]').first().waitFor({ timeout: 10000 });
       await serialize(page, "09-practice-preview", size, W);
     });
-    await step("10-practice-customize", size, async () => {
+    await step("10-practice-studio-gamify", size, async () => {
+      await page.getByRole("button", { name: "Close preview" }).click().catch(() => {});
       await page.getByRole("button", { name: /^Customize/ }).first().click();
-      await page.locator('[aria-label="Practice editor"]').first().waitFor({ timeout: 10000 });
-      await serialize(page, "10-practice-customize", size, W);
+      await page.locator('[aria-label="Practice studio"]').first().waitFor({ timeout: 10000 });
+      await page.getByRole("button", { name: /^attentive,/ }).first().click().catch(() => {});
+      await serialize(page, "10-practice-studio-gamify", size, W);
+    });
+    await step("13-practice-studio-passage", size, async () => {
+      await page.getByRole("button", { name: "Edit passage" }).click();
+      await page.locator("#studio-passage").waitFor({ timeout: 10000 });
+      await serialize(page, "13-practice-studio-passage", size, W);
     });
     await c.close(); }
   { const c = await ctx(), page = await c.newPage();

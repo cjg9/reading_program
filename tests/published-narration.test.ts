@@ -1,5 +1,5 @@
 import {expect,it,vi} from 'vitest';
-import {createPublicationHandler,recordedParts,type PassageContent,type Publication} from '../supabase/functions/read-aloud/publication';
+import {createPublicationHandler,recordedParts,sentenceSegments,type PassageContent,type Publication} from '../supabase/functions/read-aloud/publication';
 const content:PassageContent={passage:'They were watching together. They felt happy.',challenges:[{index:4,effect:'endings',shown:'watch___'}]};
 const publication:Publication={id:'publication',content,cache_key:'key'};
 function setup(){
@@ -82,4 +82,9 @@ it('propagates quota failures without publishing or falling back to browser narr
  const {deps,request}=setup();deps.generate.mockResolvedValue(new Response('{}',{status:429}));
  expect((await request({action:'preview',content})).status).toBe(429);
  expect(deps.save).not.toHaveBeenCalled();
+});
+
+it('keeps a title such as Mr. inside its sentence, like the app does',()=>{
+  expect(sentenceSegments('Mr. Lee waved. We left.').map(s=>s.segment.trim())).toEqual(['Mr. Lee waved.','We left.']);
+  expect(sentenceSegments('Mr. Lee waved.\n\nDr. Kim smiled.').map(s=>s.segment.trim()).filter(Boolean)).toEqual(['Mr. Lee waved.','Dr. Kim smiled.']);
 });
