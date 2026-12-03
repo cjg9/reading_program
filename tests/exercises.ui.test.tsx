@@ -149,6 +149,8 @@ it("loads student progress and sends saved work only for the selected assignment
   const client={rpc,functions:{invoke:vi.fn().mockResolvedValue({data:{publicationId:"recording"},error:null})},from:(name:string)=>query(name==="exercise_assignments"?[{id:"assignment",class_id:42,content,archived_at:null}]:[record])} as unknown as SupabaseClient;
   render(<StudentExercises client={client} classId={42} studentId="student"/>);
   fireEvent.click(await screen.findByRole("button",{name:"Continue practice"}));
+  expect(document.activeElement).toBe(screen.getByRole("heading",{level:2,name:content.title}));
+  expect(screen.queryByRole("button",{name:"Refresh practices"})).toBeNull();
   fireEvent.click(screen.getByRole("button",{name:/Challenge 1:/}));
   expect(screen.getByLabelText(/Original word/)).toHaveProperty("value","wrong");
   fireEvent.change(screen.getByLabelText(/Original word/),{target:{value:"chaos"}});
@@ -161,6 +163,7 @@ it("allows creating practices before a teacher has classrooms, through both stud
   const client={rpc,functions:{invoke:vi.fn().mockResolvedValue({data:{publicationId:"recording"},error:null})},from:()=>query([])} as unknown as SupabaseClient;
   render(<TeacherExercises client={client} classes={[]}/>);
   await screen.findByText(/You can create and save practices now/);
+  expect(screen.queryByRole("group",{name:"Distribute to classrooms"})).toBeNull();
   fireEvent.click(screen.getByRole("button",{name:"Create practice"}));
   fireEvent.change(screen.getByLabelText("Title",{exact:true}),{target:{value:"Independent practice"}});
   fireEvent.change(screen.getByLabelText("Reading passage"),{target:{value:content.passage}});
@@ -228,4 +231,12 @@ it("leaves the studio with the browser's back button instead of leaving the app"
   window.dispatchEvent(new PopStateEvent("popstate",{state:{page:"practices",studio:false}}));
   await screen.findByRole("heading",{name:"Your practice library"});
   expect(screen.queryByRole("form",{name:"Practice studio"})).toBeNull();
+});
+it("returns focus to the practice's button when a student goes back to all practices",async()=>{
+  window.history.replaceState(null,"");
+  const client={rpc:vi.fn(),functions:{invoke:vi.fn()},from:(name:string)=>query(name==="exercise_assignments"?[{id:"assignment",class_id:42,content,archived_at:null}]:[])} as unknown as SupabaseClient;
+  render(<StudentExercises client={client} classId={42} studentId="student"/>);
+  fireEvent.click(await screen.findByRole("button",{name:"Start practice"}));
+  fireEvent.click(screen.getByRole("button",{name:/All practices/}));
+  expect(document.activeElement).toBe(screen.getByRole("button",{name:"Start practice"}));
 });

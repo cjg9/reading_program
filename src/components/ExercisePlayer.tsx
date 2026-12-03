@@ -93,7 +93,7 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
     :content.strategy==="backwards"?"Each backwards sentence reads from right to left. Select a word and type it the right way round."
     :"Look for puzzle words as you read. Select one, type the original, and check your answer.";
   return <section className="exercise-player" aria-label="Reading activity">
-    <div className="exercise-player-heading"><div><p className="eyebrow">{preview?"Teacher preview":"Word quest"}</p><h2>{content.title}</h2></div>
+    <div className="exercise-player-heading"><div><p className="eyebrow">{preview?"Teacher preview":"Word quest"}</p><h2 tabIndex={-1}>{content.title}</h2></div>
       <span className="exercise-count">{solved} / {challenges.length} solved</span></div>
     <p>{practiceInstruction(content,challenges)} {guidance}</p>
     <button type="button" className="text-button" aria-expanded={showCount} onClick={()=>setShowCount(value=>!value)}>How many puzzle words?</button>
