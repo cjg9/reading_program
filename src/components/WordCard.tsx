@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DICTIONARY_SOURCE, lookupKey, lookupWord, type DictionaryEntry } from "../lib/dictionary";
 
 /** The word a reader selected in the passage. */
@@ -26,8 +26,10 @@ export function useWordSelection() {
   }, []);
   const replay = useCallback(() => setSelected(current => current && { ...current, requestId: current.requestId + 1 }), []);
   const close = useCallback(() => setOpen(false), []);
+  // One object per selection: a new object on every render would replay the word each frame.
+  const speakWord = useMemo(() => selected && { index: selected.index, requestId: selected.requestId }, [selected?.index, selected?.requestId]);
   return {
-    speakWord: selected && { index: selected.index, requestId: selected.requestId },
+    speakWord,
     card: open && selected ? { ...selected, word: selected.lookup } : undefined,
     select, replay, close,
   };
