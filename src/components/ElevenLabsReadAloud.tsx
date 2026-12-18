@@ -31,11 +31,14 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
   const afterStop=useRef<"pause"|"stop">("pause");
   const rateRef=useRef(1);
   const run=useRef(0);
+  // The player the latest playback wants running; a late play() from an older run must not override it.
+  const wanted=useRef<HTMLAudioElement|null>(null);
+  const root=useRef<HTMLDivElement>(null);
   const onWordRef=useRef(onWord);onWordRef.current=onWord;
   const propsRef=useRef({assignmentId,content,answers,corrections,round});propsRef.current={assignmentId,content,answers,corrections,round};
 
   function halt(){
-    run.current++;
+    run.current++;wanted.current=null;
     if(frame.current!==null)cancelAnimationFrame(frame.current);
     frame.current=null;
     for(const item of loaded.current.values())item.player.pause();
@@ -131,7 +134,13 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
     current.current={segment:index,player};
     if(player.currentTime!==local)player.currentTime=local;
     player.playbackRate=rateRef.current;player.volume=spliceVolume(segment,local);
-    try{await player.play();if(run.current!==id)return;setStatus("reading");track(id);}
+    wanted.current=player;
+    try{
+      await player.play();
+      // Stopped, paused or moved on while the browser was starting the audio: keep it silent.
+      if(run.current!==id){if(wanted.current!==player)player.pause();return;}
+      setStatus("reading");track(id);
+    }
     catch{if(run.current===id){setStatus("paused");setError("Select Continue reading to play the saved recording.");}}
   }
   /** Plays the combined passage from a timeline position, optionally stopping at another. */
@@ -165,8 +174,19 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
   useEffect(()=>{
     if(!speakWord)return;
     const word=(line:Timeline)=>line.words.get(speakWord.index);
-    void playFrom(line=>{const spoken=word(line);return spoken&&Math.max(0,spoken.start-0.04);},line=>{const spoken=word(line);return spoken&&spoken.end+0.08;},passageAudio?"pause":"stop");
-  },[speakWord]);
+    void playFrom(line=>{const spoken=word(line);return spoken&&Math.max(0,spoken.start-0.05);},line=>{const spoken=word(line);return spoken&&spoken.end+0.1;},passageAudio?"pause":"stop");
+  },[speakWord?.index,speakWord?.requestId]);
+  // A hidden page (such as another class tab, which stays mounted) must not keep reading.
+  useEffect(()=>{
+    const element=root.current;
+    if(!element||typeof ResizeObserver==="undefined")return;
+    const observer=new ResizeObserver(()=>{
+      const box=element.getBoundingClientRect();
+      if(box.width===0&&box.height===0&&(current.current||request.current))stop();
+    });
+    observer.observe(element);
+    return ()=>observer.disconnect();
+  },[]);
   /** Speaks one word from its sentence's corrected clip, then stops. The clip is the same
    *  saved recording a correct answer would splice in, so a solved sentence costs nothing extra. */
   async function playWord(target:HeardWord){
@@ -199,7 +219,7 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
     if(status==="reading"){halt();onWordRef.current?.(null);setStatus("paused");return;}
     if(status==="paused"){const resume=positionRef.current,limit=stopAt.current;await playFrom(()=>resume,limit===undefined||resume>=limit?undefined:()=>limit);}
   }
-  return <div className="read-aloud" role="group" aria-label="Read aloud controls">
+  return <div ref={root} className="read-aloud" role="group" aria-label="Read aloud controls">
     {passageAudio&&<button type="button" className="secondary-button" disabled={status==="loading"} onClick={()=>void toggle()}>
       {status==="loading"?"Preparing audio…":status==="idle"?"Read aloud":status==="reading"?"Pause reading":"Continue reading"}
     </button>}

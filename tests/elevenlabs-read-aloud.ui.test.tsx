@@ -103,7 +103,7 @@ it("speaks selected words from the same complete recording without sentence or p
  expect(screen.queryByLabelText('Play a sentence')).toBeNull();
  expect(screen.queryByLabelText('Recording position')).toBeNull();
  rerender(<ElevenLabsReadAloud assignmentId="assignment" parts={sentenceParts} speakWord={{index:2,requestId:1}}/>);
- await act(async()=>{});expect(FakeAudio.instances[0].currentTime).toBeCloseTo(0.66);
+ await act(async()=>{});expect(FakeAudio.instances[0].currentTime).toBeCloseTo(0.65);
  rerender(<ElevenLabsReadAloud assignmentId="assignment" parts={sentenceParts} speakWord={{index:0,requestId:2}}/>);
  await act(async()=>{});expect(FakeAudio.instances[0].currentTime).toBe(0);
  expect(requestPublishedNarration).toHaveBeenCalledOnce();
@@ -145,7 +145,7 @@ it("speaks a selected word without offering passage playback while answers are h
   render(<ElevenLabsReadAloud assignmentId="assignment" parts={parts} passageAudio={false} speakWord={{index:2,requestId:1}}/>);
   await screen.findByRole("button",{name:"Stop reading"});
   const audio=FakeAudio.instances[0];
-  expect(audio.currentTime).toBeCloseTo(0.56);
+  expect(audio.currentTime).toBeCloseTo(0.55);
   act(()=>{audio.currentTime=1.6;tick(0);});
   expect(screen.queryByRole("button",{name:"Stop reading"})).toBeNull();
   expect(screen.queryByRole("button",{name:/reading|Read aloud/})).toBeNull();

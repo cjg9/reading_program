@@ -35,6 +35,9 @@ single combined timeline:
   the `speakWord` prop, then pauses there so Continue reading resumes from the next
   word. When whole-passage audio is hidden (package rounds) it stops instead.
   Pause/continue, speed and Re-read sentence use the same timeline.
+- **Stopping cleanly.** Each selection plays once (the effect keys on its request id).
+  A play() that the browser starts after the reader stopped or moved on is paused at
+  once, and reading stops when the controls are hidden, such as on another class tab.
 - **No new audio.** Building or replaying the timeline never generates speech. Each
   recording is fetched once per view, and the server returns its saved copy. If a clip
   can't be loaded (for example, the monthly limit was reached before it was ever made),
