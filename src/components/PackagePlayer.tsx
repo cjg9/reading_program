@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { challengeCorrect, splitPassage, strategies, type ExerciseContent, type ExerciseProgress } from "../lib/exercises";
+import { useEffect, useRef, useState } from "react";
+import { challengeCorrect, strategies, type ExerciseContent, type ExerciseProgress } from "../lib/exercises";
 import { emptyRound, firstTryScore, isRecall, nextStep, packageProgressOf, packageReady, packageSteps, roundChallenges, roundKeys, roundScores, roundSolved, roundStrategy, stepIndex,
   strategyContent, type PackageEvent, type PackageProgress, type ReadKey, type RoundKey, type RoundProgress, type StepKey } from "../lib/packages";
 import { ExercisePlayer, type PlayerAction } from "./ExercisePlayer";
-import { ReadAloud } from "./ReadAloud";
+import { PassageReader } from "./PassageReader";
 
 interface Props {
   content: ExerciseContent;
@@ -25,21 +25,6 @@ const stepTitle = (content: ExerciseContent, key: StepKey) => {
   const step = packageSteps[stepIndex(key)];
   return step.strategy === undefined ? step.title : `${step.title}: ${strategies[content.package!.strategies[step.strategy].strategy].name}`;
 };
-
-/** The original passage, read aloud with word tracking. */
-function PlainReading({ content, assignmentId }: { content: ExerciseContent; assignmentId?: string }) {
-  const parts = useMemo(() => splitPassage(content.passage).map((text, index) => ({ text, index })), [content.passage]);
-  const [spoken, setSpoken] = useState<number | null>(null);
-  const [listenFrom, setListenFrom] = useState<{ index: number; requestId: number }>();
-  const plain = useMemo(() => { const { package: _p, ...rest } = content; return { ...rest, challenges: [] }; }, [content]);
-  return <>
-    <ReadAloud content={plain} assignmentId={assignmentId} parts={parts} onWord={setSpoken} listenFrom={listenFrom} />
-    <div className="reading-passage plain-passage package-passage">{parts.map(part => part.text.trim()
-      ? <span key={part.index} className={`reading-token is-listenable${spoken === part.index ? " is-spoken" : ""}`} title="Listen from here"
-        onClick={() => setListenFrom(current => ({ index: part.index, requestId: (current?.requestId ?? 0) + 1 }))}>{part.text}</span>
-      : <span key={part.index} className="reading-token">{part.text}</span>)}</div>
-  </>;
-}
 
 /** Where the student is in the package: four phases, nine steps, with scores on finished rounds. */
 function Journey({ content, progress, completed }: { content: ExerciseContent; progress: PackageProgress; completed: boolean }) {
@@ -206,8 +191,8 @@ function ReadStep({ content, step, assignmentId, busy, notes, onDone }: { conten
   const first = step === "read1";
   return <div className="package-read">
     <div className="package-round-banner is-read"><div><strong>{first ? "First read" : "Second read"}</strong>
-      <p>{first ? "Listen and follow along. Select any word to hear the passage from there." : "Read it again, on your own or with the audio. Look for details you missed the first time. The games start next."}</p></div></div>
-    <PlainReading content={content} assignmentId={assignmentId} />
+      <p>{first ? "Listen and follow along. Select any word to hear it and see what it means." : "Read it again, on your own or with the audio. Look for details you missed the first time. The games start next."}</p></div></div>
+    <PassageReader content={content} assignmentId={assignmentId} className="package-passage" />
     {first && questions.length > 0 && <section className="package-discussion" aria-labelledby="discussion-heading">
       <h3 id="discussion-heading">Talk it over</h3>
       <p className="people-help">Discuss these with your class or a partner. Notes are optional and saved for your teacher.</p>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { bareToken, buildChallenges, challengeCorrect, exerciseChallenges, completedChallenges, practiceGames, strategies, passageLibrary, splitPassage, type Assignment, type Exercise, type ExerciseContent, type ProgressRecord } from "../lib/exercises";
 import { ExercisePlayer } from "./ExercisePlayer";
@@ -6,19 +6,14 @@ import { PracticeStudio, type StudioMode } from "./PracticeStudio";
 import { PackagePlayer } from "./PackagePlayer";
 import { PackageStudio, blankPackage, packageDraft } from "./PackageStudio";
 import { isPackage, packageProgressOf, packageSteps, roundKeys, roundScores, isRecall, stepIndex, stepsDone, type RoundKey } from "../lib/packages";
-import {ReadAloud} from "./ReadAloud";
 import {prepareNarration} from "../lib/narration";
+import {PassageReader} from "./PassageReader";
 import {DISCARD_MESSAGE, confirmDiscardDraft, hasUnsavedDraft, setUnsavedDraft} from "../lib/unsaved";
 import type { TeacherClass } from "../lib/classes";
 
 function reveal(node:HTMLElement|null) {node?.focus({preventScroll:true});node?.scrollIntoView?.({block:"start",behavior:window.matchMedia?.("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});}
 function PlainPassage({content}:{content:ExerciseContent}) {
-  const parts=useMemo(()=>splitPassage(content.passage).map((text,index)=>({text,index})),[content.passage]);
-  const [spoken,setSpoken]=useState<number|null>(null);
-  const [listenFrom,setListenFrom]=useState<{index:number;requestId:number}|undefined>();
-  return <><h3>{content.title}</h3><ReadAloud content={{...content,challenges:[]}} parts={parts} onWord={setSpoken} listenFrom={listenFrom}/><div className="reading-passage plain-passage">{parts.map(part=>part.text.trim()
-    ?<span key={part.index} className={`reading-token is-listenable${spoken===part.index?" is-spoken":""}`} title="Listen from here" onClick={()=>setListenFrom(current=>({index:part.index,requestId:(current?.requestId??0)+1}))}>{part.text}</span>
-    :<span key={part.index} className="reading-token">{part.text}</span>)}</div></>;
+  return <><h3>{content.title}</h3><PassageReader content={content}/></>;
 }
 /** "Disappearing words + Mixed-up letters": every game a practice's puzzle words use; a package lists its strategies in order. */
 const gameLabel=(content:ExerciseContent)=>isPackage(content)?`Practice package · ${content.package.strategies.map(s=>strategies[s.strategy].name).join(" → ")}`

@@ -13,9 +13,10 @@ current assignment access through Supabase RLS and returns the pinned recording.
 Published full-passage playback cannot call ElevenLabs or repair missing stored objects.
 Older assignments without a publication use their authorized snapshot to populate
 the shared cache on first listening. Students cannot submit arbitrary narration text. All students share the same saved audio. They can
-pause/resume, change speed, or select any word in the passage to listen from there.
-The sentence picker and position slider were removed on November 3, 2026; selecting
-a word is the way to start partway through.
+pause/continue, change speed, or select any word in the passage to hear just that
+word; Continue reading then carries on from the next word. The sentence picker and
+position slider were removed on November 3, 2026; selecting a word is the way to
+start partway through.
 Word tracking uses the recording's original character timings.
 
 ### Word tracker and combined playback
@@ -30,9 +31,10 @@ single combined timeline:
 - **Joins.** Base cuts fall midway through the natural pause between sentences. Clips
   keep a short lead-in and tail. Joins use a 40 ms volume fade, and the next recording
   is positioned before the switch, so the passage plays continuously.
-- **Selecting a word.** It starts playback at that word's timeline position, through
-  the `listenFrom` prop. Pause/resume, speed and Re-read sentence use the same
-  timeline.
+- **Selecting a word.** It plays only that word's stretch of the timeline, through
+  the `speakWord` prop, then pauses there so Continue reading resumes from the next
+  word. When whole-passage audio is hidden (package rounds) it stops instead.
+  Pause/continue, speed and Re-read sentence use the same timeline.
 - **No new audio.** Building or replaying the timeline never generates speech. Each
   recording is fetched once per view, and the server returns its saved copy. If a clip
   can't be loaded (for example, the monthly limit was reached before it was ever made),
@@ -43,7 +45,7 @@ the sentence plays automatically with correctly answered words restored and othe
 puzzle words still hidden. The server derives this sentence from authorized content
 and validates submitted answers against original tokens. Each distinct corrected
 sentence is generated on demand and cached across users. Replaying it reuses audio.
-Browser speech synthesis has been removed. If autoplay is blocked, Resume reading
+Browser speech synthesis has been removed. If autoplay is blocked, Continue reading
 lets the user start audio explicitly.
 
 ## Versions and access

@@ -165,8 +165,21 @@ leaving unsolved puzzle words hidden. **Re-read sentence** replays it. Read alou
 uses saved ElevenLabs audio and tracks words from character timestamps. Reading
 speeds are Slower (0.6×), Normal (1×), and Faster (1.5×); speed changes apply to the
 audio player without regenerating a recording. Selecting any word in the passage
-starts reading from that word. Browser speech synthesis is no longer used.
-If autoplay is blocked, choose **Resume reading** to start playback.
+speaks only that word and opens a word card with its pronunciation and meaning
+(see **Word lookup** below); **Read aloud** / **Continue reading** then carries on
+from the next word. Browser speech synthesis is no longer used.
+If autoplay is blocked, choose **Continue reading** to start playback.
+
+**Word lookup.** The word card shows the teacher's own definition first (when the
+practice vocabulary has one), then the written pronunciation, up to three parts of
+speech with two definitions each, and a **Dictionary voice** button when the
+dictionary has a recording. Entries come from the free
+[Free Dictionary API](https://dictionaryapi.dev) (Wiktionary data), fetched by the
+browser with no key; only the selected word is sent, never student or class data.
+Lookups are cached for the page session. **Hear it in the passage** replays the word
+from the saved narration. In package rounds, unsolved puzzle words keep their own
+behavior (selecting them starts an answer) so the card never reveals an answer;
+any other word can be looked up.
 
 **Hint** saves hint usage and shows the first letter, length, and any available
 definition. Checked answers and hints resume across sessions. Text that has

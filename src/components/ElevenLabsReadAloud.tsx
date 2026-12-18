@@ -14,7 +14,7 @@ const correctionBody=(assignmentId:string|undefined,content:ReadAloudProps["cont
  * with each corrected sentence's saved clip spliced in place of that sentence. Any word can
  * be a starting point; nothing is regenerated to seek, replay, pause or change speed.
  */
-export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentence,corrections=[],listenFrom,hearWord,round,passageAudio=true}:ReadAloudProps){
+export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentence,corrections=[],speakWord,hearWord,round,passageAudio=true}:ReadAloudProps){
   const [status,setStatus]=useState<"idle"|"loading"|"reading"|"paused">("idle");
   const [rate,setRate]=useState(1);
   const [error,setError]=useState("");
@@ -132,10 +132,10 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
     if(player.currentTime!==local)player.currentTime=local;
     player.playbackRate=rateRef.current;player.volume=spliceVolume(segment,local);
     try{await player.play();if(run.current!==id)return;setStatus("reading");track(id);}
-    catch{if(run.current===id){setStatus("paused");setError("Select Resume reading to play the saved recording.");}}
+    catch{if(run.current===id){setStatus("paused");setError("Select Continue reading to play the saved recording.");}}
   }
   /** Plays the combined passage from a timeline position, optionally stopping at another. */
-  async function playFrom(start:(line:Timeline)=>number|undefined,end?:(line:Timeline)=>number|undefined){
+  async function playFrom(start:(line:Timeline)=>number|undefined,end?:(line:Timeline)=>number|undefined,after:"pause"|"stop"="pause"){
     halt();const id=run.current;
     request.current?.abort();const controller=new AbortController();request.current=controller;
     setError("");
@@ -145,7 +145,7 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
       if(run.current!==id)return;
       const from=start(line);
       if(from===undefined)throw new Error("This part of the passage is not in the saved recording.");
-      stopAt.current=end?.(line);afterStop.current="pause";
+      stopAt.current=end?.(line);afterStop.current=after;
       const {segment,local}=locate(line,from);
       await startSegment(line,segment,local,id);
     }catch(cause){
@@ -160,7 +160,13 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
   const playRange=(first:number,last:number)=>playFrom(line=>wordStart(line,first),rangeEnd(first,last));
 
   useEffect(()=>{if(sentence?.parts.length)void playRange(sentence.parts[0].index,sentence.parts.at(-1)!.index);},[sentence]);
-  useEffect(()=>{if(listenFrom)void playFrom(line=>wordStart(line,listenFrom.index));},[listenFrom]);
+  /** Speaks only the selected word from the passage recording. With passage playback, reading
+   *  then waits there, so Continue reading carries on from the next word. */
+  useEffect(()=>{
+    if(!speakWord)return;
+    const word=(line:Timeline)=>line.words.get(speakWord.index);
+    void playFrom(line=>{const spoken=word(line);return spoken&&Math.max(0,spoken.start-0.04);},line=>{const spoken=word(line);return spoken&&spoken.end+0.08;},passageAudio?"pause":"stop");
+  },[speakWord]);
   /** Speaks one word from its sentence's corrected clip, then stops. The clip is the same
    *  saved recording a correct answer would splice in, so a solved sentence costs nothing extra. */
   async function playWord(target:HeardWord){
@@ -195,7 +201,7 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
   }
   return <div className="read-aloud" role="group" aria-label="Read aloud controls">
     {passageAudio&&<button type="button" className="secondary-button" disabled={status==="loading"} onClick={()=>void toggle()}>
-      {status==="loading"?"Preparing audio…":status==="idle"?"Read aloud":status==="reading"?"Pause reading":"Resume reading"}
+      {status==="loading"?"Preparing audio…":status==="idle"?"Read aloud":status==="reading"?"Pause reading":"Continue reading"}
     </button>}
     {sentence&&<button type="button" className="secondary-button" onClick={()=>void playRange(sentence.parts[0].index,sentence.parts.at(-1)!.index)}>Re-read sentence</button>}
     {status!=="idle"&&<button type="button" className="text-button" onClick={stop}>Stop reading</button>}
@@ -203,7 +209,7 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
       <option value={0.6}>Slower (0.6×)</option><option value={1}>Normal (1×)</option><option value={1.5}>Faster (1.5×)</option>
     </select></label>
     {status==="loading"&&<span role="status">Preparing narration. Saved audio is reused whenever available.</span>}
-    <p className="read-aloud-tip">{passageAudio?"Tip: select any word in the passage to listen from there.":"Solve a puzzle word to hear its sentence read aloud."}</p>
+    <p className="read-aloud-tip">{passageAudio?"Tip: select any word to hear it and see what it means. Then select Read aloud or Continue reading to carry on from there.":"Solve a puzzle word to hear its sentence read aloud. Select any other word to hear it and see what it means."}</p>
     {error&&<p role="alert" className="error-message">{error}</p>}
   </div>;
 }

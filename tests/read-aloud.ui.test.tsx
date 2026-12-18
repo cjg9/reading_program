@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
-import {afterEach,expect,it,vi} from "vitest";
+import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {ExercisePlayer} from "../src/components/ExercisePlayer";
 import {ReadAloud} from "../src/components/ReadAloud";
 import type {ReadAloudProps} from "../src/components/ReadAloud";
 import type {ExerciseContent} from "../src/lib/exercises";
 let latest:ReadAloudProps;
 vi.mock("../src/components/ElevenLabsReadAloud",()=>({ElevenLabsReadAloud:(props:ReadAloudProps)=>{latest=props;return <div>New narrator</div>;}}));
-afterEach(cleanup);
+beforeEach(()=>{vi.stubGlobal("fetch",vi.fn(async()=>new Response("[]",{status:404})));});
+afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 it("uses the new narrator for previews without an assignment or browser voice selector",()=>{
  render(<ReadAloud parts={[]}/>);
  expect(screen.getByText("New narrator")).toBeTruthy();
@@ -25,12 +26,12 @@ it("requests automatic sentence playback after saving a correct answer and sends
  expect(latest.sentence?.parts[0].index).toBe(0);
  expect(latest.content?.challenges).toHaveLength(2);
 });
-it("starts narration from a selected passage word and lists corrected sentences",async()=>{
+it("speaks a selected passage word and lists corrected sentences",async()=>{
  const save=vi.fn(async()=>{});render(<ExercisePlayer content={content} assignmentId="assignment" onSave={save}/>);
  fireEvent.click(screen.getByText("Dogs"));
- expect(latest.listenFrom).toEqual({index:0,requestId:1});
+ expect(latest.speakWord).toEqual({index:0,requestId:1});
  fireEvent.click(screen.getByText("together."));
- expect(latest.listenFrom).toEqual({index:6,requestId:2});
+ expect(latest.speakWord).toEqual({index:6,requestId:2});
  expect(latest.corrections).toEqual([]);
  fireEvent.click(screen.getByRole("button",{name:"Challenge 1: missing word"}));
  fireEvent.change(screen.getByLabelText(/Original word for challenge/i),{target:{value:"enjoy"}});
