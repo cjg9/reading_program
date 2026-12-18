@@ -1,10 +1,19 @@
+type RecordedChallenge={index:number;effect:string;shown:string};
 export interface PassageContent {
   passage:string;
-  challenges?:{index:number;effect:string;shown:string}[];
+  challenges?:RecordedChallenge[];
+  /** Practice packages: the full recording is the plain passage; each strategy round has its own puzzles. */
+  package?:{strategies?:{challenges?:RecordedChallenge[]}[]};
 }
-export function recordedParts(content:PassageContent){
+/** The puzzles spoken in a recording: a package's plain passage has none, and a round uses its strategy's. */
+export function recordedChallenges(content:PassageContent,round?:number):RecordedChallenge[]|undefined{
+  if(!content.package)return content.challenges;
+  return round===undefined?[]:content.package.strategies?.[round]?.challenges??[];
+}
+export function recordedParts(content:PassageContent,round?:number){
+  const challenges=recordedChallenges(content,round);
   return content.passage.split(/(\s+)/).filter(Boolean).map((token,index)=>{
-    const challenge=content.challenges?.find(item=>item.index===index);
+    const challenge=challenges?.find(item=>item.index===index);
     if(!challenge)return {text:token,index};
     const spoken=challenge.effect==="missing"?"blank":challenge.effect==="endings"
       ?challenge.shown.replace(/_/g,""):challenge.shown.replace(/_/g," blank ");
@@ -52,9 +61,11 @@ export function createPublicationHandler(deps:Dependencies){
         if(typeof body.assignmentId==="string")content=await deps.assignmentContent?.(jwt,body.assignmentId)??null;
         else if(await deps.teacher?.(jwt,user.id))content=body.content;
         if(!content||typeof content.passage!=="string"||!content.passage.trim()||content.passage.length>20000||
-          (content.challenges!==undefined&&(!Array.isArray(content.challenges)||content.challenges.length>100||content.challenges.some(c=>!c||!Number.isInteger(c.index)||typeof c.shown!=="string"||c.shown.length>200||typeof c.effect!=="string"))))
+          [content.challenges,...(Array.isArray(content.package?.strategies)?content.package.strategies.map(s=>s?.challenges):content.package?[null]:[])].some(list=>list!==undefined&&(!Array.isArray(list)||list.length>100||list.some(c=>!c||!Number.isInteger(c.index)||typeof c.shown!=="string"||c.shown.length>200||typeof c.effect!=="string"))))
           return reply(403,{error:"This narration is available only for your assigned exercise or a teacher preview."});
-        let parts=recordedParts(content);
+        // A package's strategy rounds speak that round's puzzles; its reads use the plain passage.
+        const round=Number.isInteger(body.round)&&body.round>=0&&body.round<3?body.round as number:undefined;
+        let parts=recordedParts(content,round);
         if(body.action==="corrected"){
           const tokens=content.passage.split(/(\s+)/).filter(Boolean);
           const clean=(text:string)=>text.normalize("NFKC").toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,"");

@@ -221,6 +221,7 @@ The current ordered application history is:
 | `20261103090000_starter_narration_limits.sql` | Starter-plan narration budgets |
 | `20261108090000_practice_studio.sql` | Studio picks, punctuation/blend games, optional vocabulary fields, accepted answers |
 | `20261202090000_assignment_versions_and_class_settings.sql` | Replace/restore assignment versions; teacher class rename and delete |
+| `20261218090000_practice_packages.sql` | Practice packages: package content check, `package_events` attempt log, `save_package_progress`, `package_event_summary`, Dog Detectives package preset; single-practice completion now rejects wrong answers. Redeploy `read-aloud` with it |
 
 These are source files under [supabase/migrations](../supabase/migrations/).
 Applied hosted history must be checked separately. SQL run manually in a hosted

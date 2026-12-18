@@ -233,7 +233,8 @@ invitations and deletes only the selected membership; a fresh invitation can rej
 
 ### Practices, assignment snapshots, and student work
 
-One original Dog Detectives passage has four seeded game variants. Twelve strategy
+One original Dog Detectives passage has four seeded game variants and one seeded
+practice package (`dogs-package`, see [practice packages](exercises.md#practice-packages)). Twelve strategy
 keys are `missing`, `endings`, `digraphs`, `blends`, `scramble`, `punctuation`,
 `synonym`, `definition`, `upside`, `backwards`, `nonsense`, `mixed`. See
 [game definitions](../src/lib/exercises.ts) and the [studio notes](exercises.md#the-practice-studio).

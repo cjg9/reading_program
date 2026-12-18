@@ -26,3 +26,26 @@ export const exercisePresets: {key:string; content:ExerciseContent}[] = [
   {key:"dogs-endings",content:{title:"Dog Detectives · Missing Endings",passage:dogPassage,strategy:"endings",mode:"type",targetWords:["developing","designed","working","focused","watching","observing","stepping","formed","remembering","followed","comforted","carrying"],vocabulary:dogVocabulary}},
   {key:"dogs-context",content:{title:"Dog Detectives · Context Clues",passage:dogPassage,strategy:"definition",mode:"type",targetWords:Object.keys(dogVocabulary),vocabulary:dogVocabulary}},
 ];
+
+/**
+ * The prebuilt Dog Detectives package. Support fades from strategy to strategy on the
+ * same ten vocabulary words: letters are given (mixed-up letters), then meaning is given
+ * (synonym clues), then nothing is given (disappearing words). Students then repeat all
+ * three without the original passage.
+ */
+export const dogDiscussion = [
+  "What is the main idea of this passage? What does the author want readers to understand about dogs?",
+  "Why do you think people developed breeds for specific jobs? Which job from the passage would you want a dog to do?",
+  "How can a dog's posture show how it feels? Find an example in the text.",
+  "The author calls leaving a dog in a hot car “torture.” Why is that word a strong choice? Do you agree that it should be illegal?",
+  "Which detail surprised you or was new to you? Why?",
+];
+export const dogPackage: {key:string; content:ExerciseContent} = {key:"dogs-package",content:{
+  title:"Dog Detectives · Practice Package",passage:dogPassage,strategy:"scramble",mode:"type",targetWords:[],vocabulary:dogVocabulary,
+  sourceTitle:"Dog Detectives",sourcePassage:dogPassage,
+  package:{discussion:dogDiscussion,strategies:[
+    {strategy:"scramble",targetWords:Object.keys(dogVocabulary)},
+    {strategy:"synonym",synonymMode:"clue",targetWords:Object.keys(dogVocabulary)},
+    {strategy:"missing",targetWords:Object.keys(dogVocabulary)},
+  ]},
+}};

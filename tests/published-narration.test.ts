@@ -88,3 +88,12 @@ it('keeps a title such as Mr. inside its sentence, like the app does',()=>{
   expect(sentenceSegments('Mr. Lee waved. We left.').map(s=>s.segment.trim())).toEqual(['Mr. Lee waved.','We left.']);
   expect(sentenceSegments('Mr. Lee waved.\n\nDr. Kim smiled.').map(s=>s.segment.trim()).filter(Boolean)).toEqual(['Mr. Lee waved.','Dr. Kim smiled.']);
 });
+it('records a package as the plain passage and speaks each round’s own puzzles',async()=>{
+ const pkg:PassageContent={passage:'Hello, friends!',challenges:[{index:2,effect:'missing',shown:'_______'}],
+  package:{strategies:[{challenges:[{index:2,effect:'missing',shown:'_______'}]},{challenges:[{index:0,effect:'scramble',shown:'olleh'}]},{challenges:[]}]}};
+ expect(recordedParts(pkg).map(p=>p.text).join('')).toBe('Hello, friends!');
+ expect(recordedParts(pkg,1).map(p=>p.text).join('')).toBe('olleh, friends!');
+ const {deps,request}=setup();deps.assignmentContent.mockResolvedValue(pkg);
+ expect((await request({action:'corrected',assignmentId:'assignment',round:0,sentenceStart:0,answers:{}})).status).toBe(200);
+ expect(deps.generate).toHaveBeenCalledWith('Hello, blank!','teacher');
+});

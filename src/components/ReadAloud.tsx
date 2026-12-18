@@ -15,5 +15,9 @@ export interface ReadAloudProps {
   listenFrom?:{index:number;requestId:number};
   /** Speak just this word, as it sounds in its sentence. */
   hearWord?:HeardWord;
+  /** A package's strategy round (0–2): corrected sentences then speak that round's puzzles. */
+  round?:number;
+  /** False hides whole-passage playback, e.g. while the plain recording would reveal answers. */
+  passageAudio?:boolean;
 }
 export function ReadAloud(props:ReadAloudProps){return <ElevenLabsReadAloud {...props}/>;}
