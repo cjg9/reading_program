@@ -2,8 +2,11 @@ import {useEffect,useRef,useState} from "react";
 import {requestPublishedNarration,requestPreviewNarration,timedWords,type PublishedNarration} from "../lib/narration";
 import {buildTimeline,locate,spliceVolume,wordStart,type Timeline,type TimelineSource} from "../lib/narrationTimeline";
 import type {HeardWord,ReadAloudProps,SentenceCorrection} from "./ReadAloud";
+import {wordAudioContext} from "../lib/wordAudio";
 
-interface Loaded {saved:PublishedNarration;source:TimelineSource;url:string;player:HTMLAudioElement}
+interface Loaded {saved:PublishedNarration;source:TimelineSource;url:string;player:HTMLAudioElement;bytes:Uint8Array;decoded?:Promise<AudioBuffer>}
+// A word slice fades in and out over this long, so its edges never click.
+const WORD_FADE=0.012;
 const PASSAGE="passage";
 const endOf=(saved:PublishedNarration)=>(saved.alignment.character_end_times_seconds.at(-1)??0)+0.3;
 const correctionBody=(assignmentId:string|undefined,content:ReadAloudProps["content"],correction:SentenceCorrection,round?:number)=>
@@ -34,11 +37,12 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
   // The player the latest playback wants running; a late play() from an older run must not override it.
   const wanted=useRef<HTMLAudioElement|null>(null);
   const root=useRef<HTMLDivElement>(null);
+  const word=useRef<{source:AudioBufferSourceNode;timer:number}|null>(null);
   const onWordRef=useRef(onWord);onWordRef.current=onWord;
   const propsRef=useRef({assignmentId,content,answers,corrections,round});propsRef.current={assignmentId,content,answers,corrections,round};
 
   function halt(){
-    run.current++;wanted.current=null;
+    run.current++;wanted.current=null;stopWordSlice();
     if(frame.current!==null)cancelAnimationFrame(frame.current);
     frame.current=null;
     for(const item of loaded.current.values())item.player.pause();
@@ -48,6 +52,12 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
     for(const item of loaded.current.values())item.player.currentTime=0;
     current.current=null;stopAt.current=undefined;positionRef.current=0;
     onWordRef.current?.(null);setStatus("idle");
+  }
+  function stopWordSlice(){
+    const playing=word.current;if(!playing)return;
+    word.current=null;clearTimeout(playing.timer);
+    try{playing.source.stop();}catch{/* already ended */}
+    playing.source.disconnect();
   }
   function release(){
     for(const item of loaded.current.values()){
@@ -68,7 +78,7 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
     const player=new Audio(url);player.preservesPitch=true;player.playbackRate=rateRef.current;
     player.onended=()=>{if(current.current?.player===player)advance(run.current);};
     player.onerror=()=>{if(current.current?.player===player){stop();setError("The saved recording could not play. Please try again.");}};
-    const item={saved,url,player,source:{key,words:timedWords(saved.parts,saved.alignment),duration:endOf(saved)}};
+    const item={saved,url,player,bytes,source:{key,words:timedWords(saved.parts,saved.alignment),duration:endOf(saved)}};
     loaded.current.set(key,item);return item;
   }
   // Each recording is fetched once per view; the server returns its saved copy.
@@ -173,8 +183,8 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
    *  then waits there, so Continue reading carries on from the next word. */
   useEffect(()=>{
     if(!speakWord)return;
-    const word=(line:Timeline)=>line.words.get(speakWord.index);
-    void playFrom(line=>{const spoken=word(line);return spoken&&Math.max(0,spoken.start-0.05);},line=>{const spoken=word(line);return spoken&&spoken.end+0.1;},passageAudio?"pause":"stop");
+    const index=speakWord.index;
+    void speakOnly(signal=>ensureTimeline(signal),index,passageAudio?"pause":"stop");
   },[speakWord?.index,speakWord?.requestId]);
   // A hidden page (such as another class tab, which stays mounted) must not keep reading.
   useEffect(()=>{
@@ -189,24 +199,62 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
   },[]);
   /** Speaks one word from its sentence's corrected clip, then stops. The clip is the same
    *  saved recording a correct answer would splice in, so a solved sentence costs nothing extra. */
-  async function playWord(target:HeardWord){
+  function playWord(target:HeardWord){
+    const {assignmentId,content,round}=propsRef.current;
+    const correction={sentenceStart:target.sentenceStart,answers:{[target.index]:target.word}};
+    const key=JSON.stringify(correction);
+    void speakOnly(async signal=>{
+      if(!assignmentId&&!content)throw new Error("Open a practice to listen.");
+      const clip=await fetchRecording(key,s=>requestPreviewNarration(correctionBody(assignmentId,content,correction,round),s),signal,true);
+      return buildTimeline(clip!.source,[]);
+    },target.index,"stop",key);
+  }
+  /**
+   * Speaks exactly one word: from its first letter to its last, as timed by the recording.
+   * Web Audio plays that slice to the sample. Afterwards reading waits at the end of the
+   * word ("pause": Continue reading carries on) or stops ("stop").
+   */
+  async function speakOnly(load:(signal:AbortSignal)=>Promise<Timeline>,index:number,after:"pause"|"stop",ownKey?:string){
     halt();const id=run.current;
     request.current?.abort();const controller=new AbortController();request.current=controller;
     setError("");
     try{
-      const {assignmentId,content,round}=propsRef.current;
-      if(!assignmentId&&!content)throw new Error("Open a practice to listen.");
-      const correction={sentenceStart:target.sentenceStart,answers:{[target.index]:target.word}};
-      const key=JSON.stringify(correction);
-      if(!loaded.current.has(key))setStatus("loading");
-      const clip=await fetchRecording(key,s=>requestPreviewNarration(correctionBody(assignmentId,content,correction,round),s),controller.signal,true);
-      if(run.current!==id||!clip)return;
-      const line=buildTimeline(clip.source,[]);
-      const spoken=line.words.get(target.index);
+      if(ownKey?!loaded.current.has(ownKey):!timeline.current||!loaded.current.has(PASSAGE))setStatus("loading");
+      const line=await load(controller.signal);
+      if(run.current!==id)return;
+      const spoken=line.words.get(index);
       if(!spoken)throw new Error("This word is not in the saved recording.");
-      timeline.current={key:`word:${key}`,value:line};
-      stopAt.current=spoken.end+0.08;afterStop.current="stop";
-      const {segment,local}=locate(line,Math.max(0,spoken.start-0.04));
+      const finish=()=>{
+        if(run.current!==id)return;
+        stopWordSlice();onWordRef.current?.(null);
+        if(after==="stop"||ownKey){stop();return;}
+        current.current=null;stopAt.current=undefined;positionRef.current=spoken.end;setStatus("paused");
+      };
+      const {segment,local}=locate(line,spoken.start);
+      const item=loaded.current.get(line.segments[segment].key)!;
+      const context=wordAudioContext();
+      if(context){
+        if(context.state==="suspended")await context.resume().catch(()=>undefined);
+        item.decoded??=context.decodeAudioData(item.bytes.slice().buffer);
+        const buffer=await item.decoded.catch(()=>null);
+        if(run.current!==id)return;
+        if(buffer&&context.state==="running"){
+          const duration=Math.max(spoken.end-spoken.start,0.05);
+          const source=context.createBufferSource(),gain=context.createGain();
+          source.buffer=buffer;source.connect(gain);gain.connect(context.destination);
+          const at=context.currentTime;
+          gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(1,at+WORD_FADE);
+          gain.gain.setValueAtTime(1,at+Math.max(WORD_FADE,duration-WORD_FADE));gain.gain.linearRampToValueAtTime(0,at+duration);
+          source.start(at,local,duration);
+          positionRef.current=spoken.start;
+          word.current={source,timer:window.setTimeout(finish,duration*1000+20)};
+          onWordRef.current?.(index);setStatus("reading");
+          return;
+        }
+      }
+      // No Web Audio: play the word on the media element and stop when it ends.
+      if(ownKey)timeline.current={key:`word:${ownKey}`,value:line};
+      stopAt.current=spoken.end;afterStop.current=after==="stop"||ownKey?"stop":"pause";
       await startSegment(line,segment,local,id);
     }catch(cause){
       if(run.current!==id||(cause instanceof DOMException&&cause.name==="AbortError"))return;

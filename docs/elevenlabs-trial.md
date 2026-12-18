@@ -31,9 +31,13 @@ single combined timeline:
 - **Joins.** Base cuts fall midway through the natural pause between sentences. Clips
   keep a short lead-in and tail. Joins use a 40 ms volume fade, and the next recording
   is positioned before the switch, so the passage plays continuously.
-- **Selecting a word.** It plays only that word's stretch of the timeline, through
-  the `speakWord` prop, then pauses there so Continue reading resumes from the next
-  word. When whole-passage audio is hidden (package rounds) it stops instead.
+- **Selecting a word.** It plays only that word, through the `speakWord` prop, then
+  pauses there so Continue reading resumes from the next word. When whole-passage
+  audio is hidden (package rounds) it stops instead. The word is an exact slice of the
+  decoded recording played with Web Audio (`src/lib/wordAudio.ts`), from its first
+  letter to its last as ElevenLabs timed them, with a 12 ms fade at each edge. Quotes
+  and punctuation are not counted as part of a word's time. Single words always play
+  at normal speed. Browsers without Web Audio fall back to the media element.
   Pause/continue, speed and Re-read sentence use the same timeline.
 - **Stopping cleanly.** Each selection plays once (the effect keys on its request id).
   A play() that the browser starts after the reader stopped or moved on is paused at
