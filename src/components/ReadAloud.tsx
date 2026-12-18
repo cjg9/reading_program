@@ -11,8 +11,8 @@ export interface ReadAloudProps {
   sentence?:{parts:SpokenPart[];requestId:number};
   /** Saved corrected-sentence clips to splice into the full recording. */
   corrections?:SentenceCorrection[];
-  /** Start reading at this passage token (e.g. a word the reader selected). */
-  listenFrom?:{index:number;requestId:number};
+  /** Speak only this passage token from the passage recording (a word the reader selected). */
+  speakWord?:{index:number;requestId:number};
   /** Speak just this word, as it sounds in its sentence. */
   hearWord?:HeardWord;
   /** A package's strategy round (0–2): corrected sentences then speak that round's puzzles. */

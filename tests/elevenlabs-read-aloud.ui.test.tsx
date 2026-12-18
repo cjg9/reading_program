@@ -43,7 +43,7 @@ it("tracks audio time, pauses, changes speed without regenerating, and clears on
   fireEvent.change(screen.getByLabelText("Reading speed"),{target:{value:"1.5"}});
   expect(audio.playbackRate).toBe(1.5);
   expect(audio.preservesPitch).toBe(true);
-  fireEvent.click(screen.getByRole("button",{name:"Resume reading"}));
+  fireEvent.click(screen.getByRole("button",{name:"Continue reading"}));
   await screen.findByRole("button",{name:"Pause reading"});
   expect(requestPublishedNarration).toHaveBeenCalledOnce();
   act(()=>audio.onended?.());
@@ -95,16 +95,16 @@ it("maps Unicode character offsets and refuses misaligned or invalid timestamps"
 });
 
 
-it("jumps between selected words in the same complete recording without sentence or position controls",async()=>{
+it("speaks selected words from the same complete recording without sentence or position controls",async()=>{
  const sentenceParts=[{text:'Hello.',index:0},{text:' ',index:1},{text:'Welcome.',index:2}];
  vi.mocked(requestPublishedNarration).mockResolvedValue({...recording('Hello. Welcome.'),parts:sentenceParts});
  const {rerender}=render(<ElevenLabsReadAloud assignmentId="assignment" parts={sentenceParts}/>);
  fireEvent.click(screen.getByRole('button',{name:'Read aloud'}));await screen.findByRole('button',{name:'Pause reading'});
  expect(screen.queryByLabelText('Play a sentence')).toBeNull();
  expect(screen.queryByLabelText('Recording position')).toBeNull();
- rerender(<ElevenLabsReadAloud assignmentId="assignment" parts={sentenceParts} listenFrom={{index:2,requestId:1}}/>);
- await act(async()=>{});expect(FakeAudio.instances[0].currentTime).toBe(0.7);
- rerender(<ElevenLabsReadAloud assignmentId="assignment" parts={sentenceParts} listenFrom={{index:0,requestId:2}}/>);
+ rerender(<ElevenLabsReadAloud assignmentId="assignment" parts={sentenceParts} speakWord={{index:2,requestId:1}}/>);
+ await act(async()=>{});expect(FakeAudio.instances[0].currentTime).toBeCloseTo(0.66);
+ rerender(<ElevenLabsReadAloud assignmentId="assignment" parts={sentenceParts} speakWord={{index:0,requestId:2}}/>);
  await act(async()=>{});expect(FakeAudio.instances[0].currentTime).toBe(0);
  expect(requestPublishedNarration).toHaveBeenCalledOnce();
  expect(requestPublishedNarration).toHaveBeenCalledWith('assignment',expect.any(AbortSignal));
@@ -124,13 +124,31 @@ function clipFor(text:string,index:number):PublishedNarration {
   const characters=Array.from(text);
   return {parts:[{text,index}],audio_base64:btoa("clip"),alignment:{characters,character_start_times_seconds:characters.map((_,i)=>i/10),character_end_times_seconds:characters.map((_,i)=>(i+1)/10)}};
 }
-it("starts reading from a selected word in the saved recording",async()=>{
+it("speaks only a selected word, then continues reading forward from there",async()=>{
   const onWord=vi.fn();
-  render(<ElevenLabsReadAloud assignmentId="assignment" parts={parts} onWord={onWord} listenFrom={{index:2,requestId:1}}/>);
+  render(<ElevenLabsReadAloud assignmentId="assignment" parts={parts} onWord={onWord} speakWord={{index:0,requestId:1}}/>);
   await screen.findByRole("button",{name:"Pause reading"});
-  expect(FakeAudio.instances[0].currentTime).toBe(0.6);
-  act(()=>{tick(0);});expect(onWord).toHaveBeenLastCalledWith(2);
+  const audio=FakeAudio.instances[0];
+  expect(audio.currentTime).toBe(0);
+  act(()=>{tick(0);});expect(onWord).toHaveBeenLastCalledWith(0);
+  // "Hello" ends at 0.5s: playback stops just after it and waits.
+  act(()=>{audio.currentTime=0.6;tick(0);});
+  expect(onWord).toHaveBeenLastCalledWith(null);
+  fireEvent.click(screen.getByRole("button",{name:"Continue reading"}));
+  await screen.findByRole("button",{name:"Pause reading"});
+  expect(audio.currentTime).toBeCloseTo(0.6);
+  act(()=>{audio.currentTime=0.9;tick(0);});expect(onWord).toHaveBeenLastCalledWith(2);
+  expect(screen.getByRole("button",{name:"Pause reading"})).toBeTruthy();
   expect(requestPublishedNarration).toHaveBeenCalledOnce();
+});
+it("speaks a selected word without offering passage playback while answers are hidden",async()=>{
+  render(<ElevenLabsReadAloud assignmentId="assignment" parts={parts} passageAudio={false} speakWord={{index:2,requestId:1}}/>);
+  await screen.findByRole("button",{name:"Stop reading"});
+  const audio=FakeAudio.instances[0];
+  expect(audio.currentTime).toBeCloseTo(0.56);
+  act(()=>{audio.currentTime=1.6;tick(0);});
+  expect(screen.queryByRole("button",{name:"Stop reading"})).toBeNull();
+  expect(screen.queryByRole("button",{name:/reading|Read aloud/})).toBeNull();
 });
 it("plays the full recording and saved corrected clip as one continuous passage",async()=>{
   vi.mocked(requestPreviewNarration).mockResolvedValue(clipFor("readers.",2));

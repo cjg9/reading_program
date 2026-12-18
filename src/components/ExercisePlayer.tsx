@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { exerciseChallenges, bareToken, challengeCorrect, completedChallenges, emptyProgress, normalizeAnswer, passageSentences, practiceGames, practiceInstruction, splitPassage, type Challenge, type ExerciseContent, type ExerciseProgress } from "../lib/exercises";
 import {ReadAloud, type HeardWord} from "./ReadAloud";
+import {WordCard, useWordSelection} from "./WordCard";
 
 interface Props {
   content:ExerciseContent;
@@ -39,14 +40,13 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
   const tokens=useMemo(()=>splitPassage(content.passage),[content.passage]);
   const sentences=useMemo(()=>passageSentences(content.passage),[content.passage]);
   const [spoken,setSpoken]=useState<number|null>(null);
-  const [listenFrom,setListenFrom]=useState<{index:number;requestId:number}|undefined>();
+  const words=useWordSelection();
   const [hearWord,setHearWord]=useState<HeardWord|undefined>();
   // Sentences with correctly answered words play from their saved corrected clips.
   const corrections=useMemo(()=>sentences.flatMap(sentence=>{
     const solvedHere=challenges.filter(c=>c.index>=sentence.start&&c.index<=sentence.end&&challengeCorrect(c,progress.answers[c.index]));
     return solvedHere.length?[{sentenceStart:sentence.start,answers:Object.fromEntries(solvedHere.map(c=>[c.index,progress.answers[c.index]]))}]:[];
   }),[sentences,challenges,progress.answers]);
-  const listen=(index:number)=>setListenFrom(current=>({index,requestId:(current?.requestId??0)+1}));
   const [busy,setBusy]=useState(false);
   const [finished,setFinished]=useState(completed);
   const [feedback,setFeedback]=useState("");
@@ -109,14 +109,13 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
     <p>{practiceInstruction(content,challenges)} {guidance}</p>
     <button type="button" className="text-button" aria-expanded={showCount} onClick={()=>setShowCount(value=>!value)}>How many puzzle words?</button>
     {showCount&&<p className="word-hint">There {challenges.length===1?"is":"are"} {challenges.length} puzzle {challenges.length===1?"word":"words"} in this practice.</p>}
-    <ReadAloud content={{...content,challenges}} answers={progress.answers} parts={spokenParts} assignmentId={assignmentId} onWord={setSpoken} sentence={reread} corrections={corrections} listenFrom={listenFrom} hearWord={hearWord} round={narrationRound} passageAudio={passageAudio}/>
+    <ReadAloud content={{...content,challenges}} answers={progress.answers} parts={spokenParts} assignmentId={assignmentId} onWord={setSpoken} sentence={reread} corrections={corrections} speakWord={words.speakWord} hearWord={hearWord} round={narrationRound} passageAudio={passageAudio}/>
     <progress aria-label="Words solved" value={solved} max={Math.max(challenges.length,1)} />
     <div className={`exercise-play-area ${finished?"is-finished":""}`}><div className="reading-passage">{(()=>{
       const renderToken=(token:string,index:number,reversed=false)=>{
       const challenge=byIndex.get(index);
       if(!challenge)return token.trim()
-        ?passageAudio?<span key={index} className={`reading-token is-listenable${spoken===index?" is-spoken":""}`} title="Listen from here" onClick={()=>listen(index)}>{token}</span>
-          :<span key={index} className={`reading-token${spoken===index?" is-spoken":""}`}>{token}</span>
+        ?<span key={index} className={`reading-token is-listenable${spoken===index?" is-spoken":""}${words.card?.index===index?" is-looked-up":""}`} title="Hear this word and see what it means" onClick={()=>words.select(index,token)}>{token}</span>
         :<span key={index} className="reading-token">{token}</span>;
       const done=challengeCorrect(challenge,progress.answers[index]);
       const definition=challenge.effect==="scramble"&&!done?definitionOf(challenge):undefined;
@@ -183,5 +182,6 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
     {!finished&&!active&&error && <p role="alert" className="error-message">{error}</p>}
     {!finished && <button type="button" className="primary-button" disabled={busy||solved!==challenges.length||!challenges.length}
       onClick={()=>void persist(progress,true)}>Finish practice</button>}
+    {words.card&&<WordCard selected={words.card} teacherDefinition={content.vocabulary[words.card.word]?.definition} onHear={words.replay} onClose={words.close}/>}
   </section>;
 }
