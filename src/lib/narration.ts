@@ -28,8 +28,11 @@ export function timedWords(parts:SpokenPart[],alignment:Alignment):TimedWord[] {
   return parts.flatMap(part=>{
     const start=offset;offset+=part.text.length;
     if(!part.text.trim())return [];
-    const first=start+part.text.search(/\S/);
-    const last=start+part.text.trimEnd().length;
+    // Time the word by its letters and digits, so quotes and trailing punctuation
+    // (which ElevenLabs times as part of the pause) don't stretch it into its neighbors.
+    const spoken=[...part.text.matchAll(/[\p{L}\p{N}]/gu)];
+    const first=start+(spoken.length?spoken[0].index!:part.text.search(/\S/));
+    const last=start+(spoken.length?spoken.at(-1)!.index!+spoken.at(-1)![0].length:part.text.trimEnd().length);
     const chars=ranges.filter(range=>range.end>first && range.start<last);
     return chars.length?[{index:part.index,start:chars[0].time,end:chars[chars.length-1].until}]:[];
   });

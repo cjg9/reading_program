@@ -78,3 +78,37 @@ it("stops reading when its page is hidden, e.g. by switching class tabs",async()
     expect(screen.getByRole("button",{name:"Read aloud"})).toBeTruthy();
   }finally{HTMLElement.prototype.getBoundingClientRect=original;}
 });
+
+it("times a word by its letters, leaving quotes and punctuation to the pauses around it",async()=>{
+  const {timedWords}=await vi.importActual<typeof import("../src/lib/narration")>("../src/lib/narration");
+  const quoted=[{text:"“Hi,”",index:0},{text:" ",index:1},{text:"Rex!",index:2}];
+  const characters=Array.from("“Hi,” Rex!");
+  const alignment={characters,character_start_times_seconds:characters.map((_,i)=>i/10),character_end_times_seconds:characters.map((_,i)=>(i+1)/10)};
+  expect(timedWords(quoted,alignment)).toEqual([{index:0,start:0.1,end:0.3},{index:2,start:0.6,end:0.9}]);
+});
+it("plays exactly the selected word's slice with Web Audio, then waits to continue",async()=>{
+  const started:{when:number;offset:number;duration:number}[]=[];
+  const stopped=vi.fn();
+  class FakeContext {
+    state="running";currentTime=5;destination={};
+    resume=vi.fn(async()=>{});
+    decodeAudioData=vi.fn(async()=>({duration:3}));
+    createGain(){return {gain:{setValueAtTime:vi.fn(),linearRampToValueAtTime:vi.fn()},connect:vi.fn()};}
+    createBufferSource(){return {buffer:null,connect:vi.fn(),disconnect:vi.fn(),stop:stopped,start:(when:number,offset:number,duration:number)=>started.push({when,offset,duration})};}
+  }
+  vi.stubGlobal("AudioContext",FakeContext);
+  {
+    const {PassageReader:Reader}=await import("../src/components/PassageReader");
+    render(<Reader content={content} assignmentId="assignment"/>);
+    fireEvent.click(screen.getByText("chaos"));
+    await screen.findByRole("button",{name:"Pause reading"});
+    // "chaos" is characters 11–15: 1.1s to 1.6s, nothing from "bring" or "home."
+    expect(started).toHaveLength(1);
+    expect(started[0].offset).toBeCloseTo(1.1);expect(started[0].duration).toBeCloseTo(0.5);
+    expect(FakeAudio.instances[0].play).not.toHaveBeenCalled();
+    await screen.findByRole("button",{name:"Continue reading"},{timeout:2000});
+    fireEvent.click(screen.getByRole("button",{name:"Continue reading"}));
+    await screen.findByRole("button",{name:"Pause reading"});
+    expect(FakeAudio.instances[0].currentTime).toBeCloseTo(1.6);
+  }
+});

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { exerciseChallenges, bareToken, challengeCorrect, completedChallenges, emptyProgress, normalizeAnswer, passageSentences, practiceGames, practiceInstruction, splitPassage, type Challenge, type ExerciseContent, type ExerciseProgress } from "../lib/exercises";
 import {ReadAloud, type HeardWord} from "./ReadAloud";
 import {WordCard, useWordSelection} from "./WordCard";
+import {unlockWordAudio} from "../lib/wordAudio";
 
 interface Props {
   content:ExerciseContent;
@@ -91,6 +92,7 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
     await persist({...progress,hints:[...new Set([...progress.hints,active.index])]},false,{kind:"hint",index:active.index});
   }
   function hear(challenge:Challenge){
+    unlockWordAudio();
     const sentence=sentences.find(s=>challenge.index>=s.start&&challenge.index<=s.end);
     if(!sentence)return;
     setHearWord(current=>({index:challenge.index,word:challenge.word,sentenceStart:sentence.start,requestId:(current?.requestId??0)+1}));
