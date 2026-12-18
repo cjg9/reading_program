@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { MAX_CHALLENGES, acceptedSynonyms, fitsGame, twistsFor, bareToken, buildChallenges, cleanWord, effectApplies, isSentenceGame, passageLibrary, passageSentences, reconcileMarks, reconcileSentenceMarks, splitPassage, strategies, strategyKeys, validateExercise, wordEffects, type Exercise, type ExerciseContent, type VocabularyEntry, type WordEffect, type WordMark } from "../lib/exercises";
+import { MAX_CHALLENGES, acceptedSynonyms, fitsGame, twistsFor, bareToken, buildChallenges, cleanWord, effectApplies, isSentenceGame, passageLibrary, passageSentences, reconcileMarks, reconcileSentenceMarks, splitPassage, strategies, strategyKeys, validateExercise, wordEffects, type Exercise, type ExerciseContent, type VocabularyEntry, type WordEffect, type WordMark, type Strategy } from "../lib/exercises";
 
 export type StudioMode = "create"|"edit"|"customize";
 export const NARRATION_LIMIT = 5000;
@@ -15,6 +15,10 @@ interface Props {
   onCancel:()=>void;
   /** Called whenever the draft starts or stops differing from what was opened. */
   onDirtyChange?:(dirty:boolean)=>void;
+  /** Wording when the studio designs one strategy of a package instead of a saved practice. */
+  labels?:{heading:string;save:string;help:string;back:string};
+  /** Games another strategy of the package already uses, shown as taken. */
+  takenGames?:Strategy[];
 }
 const parseAccepted=(text:string)=>text.split(",").map(item=>item.trim()).filter((item,i,all)=>item&&all.indexOf(item)===i);
 /** Keeps the teacher's typing (commas, spaces) while saving the parsed list as they type. */
@@ -49,7 +53,7 @@ export function finishDraft(draft:ExerciseContent):ExerciseContent {
   for(const key of Object.keys(content) as (keyof ExerciseContent)[])if(content[key]===undefined)delete content[key];
   return content;
 }
-export function PracticeStudio({initial,mode,library,busy,error,onSave,onPreview,onCancel,onDirtyChange}:Props) {
+export function PracticeStudio({initial,mode,library,busy,error,onSave,onPreview,onCancel,onDirtyChange,labels,takenGames=[]}:Props) {
   const [draft,setDraft]=useState<ExerciseContent>(initial);
   const initialText=useRef(JSON.stringify(initial));
   useEffect(()=>{onDirtyChange?.(JSON.stringify(draft)!==initialText.current);},[draft,onDirtyChange]);
@@ -149,8 +153,8 @@ export function PracticeStudio({initial,mode,library,busy,error,onSave,onPreview
     update({title:draft.title.trim()?draft.title:exercise.content.title,passage:exercise.content.passage,sourceTitle:exercise.content.title,sourcePassage:exercise.content.passage,vocabulary:{...exercise.content.vocabulary,...draft.vocabulary},marks:undefined,sentenceMarks:undefined});
     setManualPicks(false);setPassageChanged(true);
   }
-  const heading=mode==="edit"?"Edit practice":mode==="customize"?"Customize practice":"Create practice";
-  const saveLabel=busy?"Saving…":mode==="edit"?"Save changes":"Save practice";
+  const heading=labels?.heading??(mode==="edit"?"Edit practice":mode==="customize"?"Customize practice":"Create practice");
+  const saveLabel=busy?"Saving…":labels?.save??(mode==="edit"?"Save changes":"Save practice");
   const inspectedToken=inspected!==null?tokens[inspected]:undefined;
   const inspectedWord=inspectedToken?cleanWord(inspectedToken):"";
   const inspectedMark=inspected!==null?draft.marks?.find(mark=>mark.index===inspected):undefined;
@@ -172,9 +176,9 @@ export function PracticeStudio({initial,mode,library,busy,error,onSave,onPreview
       <div className="studio-title"><p className="eyebrow">{heading}</p>
         <label className="sr-only" htmlFor="studio-title">Title</label>
         <input ref={titleRef} id="studio-title" className="studio-title-input" maxLength={120} placeholder="Name this practice…" value={draft.title} onChange={event=>update({title:event.target.value})} disabled={busy}/>
-        <p className="people-help">{mode==="edit"?"Saving updates this practice. Classrooms that already have it keep their assigned version.":mode==="customize"?"Saving creates a new practice; the original stays in your library.":"Your draft lives here until you save it. You will be asked before leaving discards it."}</p></div>
+        <p className="people-help">{labels?labels.help:mode==="edit"?"Saving updates this practice. Classrooms that already have it keep their assigned version.":mode==="customize"?"Saving creates a new practice; the original stays in your library.":"Your draft lives here until you save it. You will be asked before leaving discards it."}</p></div>
       {stepper}
-      <button type="button" className="text-button studio-close" onClick={onCancel} disabled={busy}>← Back to library</button>
+      <button type="button" className="text-button studio-close" onClick={onCancel} disabled={busy}>← {labels?.back??"Back to library"}</button>
     </header>
 
     {phase===1&&<div className="studio-passage-phase">
@@ -255,9 +259,9 @@ export function PracticeStudio({initial,mode,library,busy,error,onSave,onPreview
           {groups.map(group=>{
             const keys=strategyKeys.filter(key=>strategies[key].group===group.key);
             return <div key={group.key} className="studio-game-group"><p className="studio-group-title"><strong>{group.title}</strong><span>{group.hint}</span></p>
-              <div className="studio-game-options" role="radiogroup" aria-label={group.title}>{keys.map(key=><button key={key} type="button" role="radio" aria-checked={draft.strategy===key} className={`studio-game-option ${draft.strategy===key?"is-selected":""}`} disabled={busy}
+              <div className="studio-game-options" role="radiogroup" aria-label={group.title}>{keys.map(key=><button key={key} type="button" role="radio" aria-checked={draft.strategy===key} className={`studio-game-option ${draft.strategy===key?"is-selected":""}`} disabled={busy||takenGames.includes(key)}
                 onClick={()=>{if(isSentenceGame(key)!==sentenceGame){update({strategy:key,marks:undefined,sentenceMarks:undefined});setManualPicks(false);}else update({strategy:key});setInspected(null);}}>
-                <strong>{strategies[key].name}</strong><span>{strategies[key].summary}</span></button>)}</div></div>;
+                <strong>{strategies[key].name}</strong><span>{takenGames.includes(key)?"Used by another strategy in this package.":strategies[key].summary}</span></button>)}</div></div>;
           })}
           {draft.strategy==="synonym"&&<fieldset className="studio-option-set"><legend>How students play</legend>
             <label><input type="radio" name="synonym-mode" checked={mode2==="clue"} onChange={()=>update({synonymMode:"clue"})}/><span><strong>Synonym clue</strong><small>The passage word is replaced by a synonym. Students type the passage word.</small></span></label>

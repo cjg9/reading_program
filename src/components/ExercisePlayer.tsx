@@ -8,8 +8,19 @@ interface Props {
   completed?:boolean;
   preview?:boolean;
   assignmentId?:string;
-  onSave?:(progress:ExerciseProgress,finish:boolean)=>Promise<void>;
+  onSave?:(progress:ExerciseProgress,finish:boolean,action?:PlayerAction)=>Promise<void>;
+  /** Label above the title, e.g. a package round's name. */
+  eyebrow?:string;
+  allowHints?:boolean;
+  /** False when the full recording would reveal answers (package strategy rounds). */
+  passageAudio?:boolean;
+  /** A package strategy (0–2), so corrected sentences speak that round's puzzles. */
+  narrationRound?:number;
+  /** Shown when the last word is solved, in place of the default message. */
+  finishedMessage?:string;
 }
+/** What a save records, so a package can log every attempt. */
+export type PlayerAction={kind:"answer";index:number;answer:string}|{kind:"hint";index:number};
 const prefixOf=(token:string)=>token.match(/^[^\p{L}\p{N}]*/u)?.[0]??"";
 const suffixOf=(token:string)=>token.match(/[^\p{L}\p{N}]*$/u)?.[0]??"";
 function describe(challenge:Challenge,position:number,produce:boolean):string {
@@ -18,7 +29,7 @@ function describe(challenge:Challenge,position:number,produce:boolean):string {
   if(produce)return `Challenge ${position}: a synonym for ${challenge.shown}`;
   return `Challenge ${position}: ${challenge.shown}`;
 }
-export function ExercisePlayer({content,initialProgress,completed=false,preview=false,assignmentId,onSave}:Props) {
+export function ExercisePlayer({content,initialProgress,completed=false,preview=false,assignmentId,onSave,eyebrow,allowHints=true,passageAudio=true,narrationRound,finishedMessage}:Props) {
   const challenges=useMemo(()=>exerciseChallenges(content),[content]);
   const [progress,setProgress]=useState(initialProgress??emptyProgress());
   const [selected,setSelected]=useState<number|undefined>(undefined);
@@ -55,10 +66,10 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
     return {text:`${prefixOf(token)}${text}${suffixOf(token)}`,index};
   }),[content.passage,challenges,progress.answers]);
   function select(index:number) { focusAnswer.current=true;setSelected(index); setAnswer(progress.answers[index]??""); setFeedback(""); setError(""); answerInput.current?.focus(); }
-  async function persist(next:ExerciseProgress,finish=false) {
+  async function persist(next:ExerciseProgress,finish=false,action?:PlayerAction) {
     if(busy) return false;
     setBusy(true); setError("");
-    try { await onSave?.(next,finish); setProgress(next); if(finish)setFinished(true); return true; }
+    try { await onSave?.(next,finish,action); setProgress(next); if(finish)setFinished(true); return true; }
     catch { setError("Your progress could not be saved. Check your connection and try again. Your answer is still here."); return false; }
     finally { setBusy(false); }
   }
@@ -67,7 +78,7 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
     const next:ExerciseProgress={...progress,answers:{...progress.answers,[active.index]:normalizeAnswer(answer,active.word)}};
     // The last correct answer finishes the practice, so students do not have to find a separate button.
     const last=challengeCorrect(active,answer)&&challenges.every(c=>challengeCorrect(c,next.answers[c.index]));
-    if(await persist(next,last)) {
+    if(await persist(next,last,{kind:"answer",index:active.index,answer:next.answers[active.index]})) {
       if(challengeCorrect(active,answer)){
         setFeedback(last?"Correct! That was the last puzzle word.":"Correct, you got it! Listen to the sentence with your corrected word.");
         const sentence=sentences.find(s=>active.index>=s.start&&active.index<=s.end);
@@ -77,7 +88,7 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
   }
   async function hint() {
     if(!active)return;
-    await persist({...progress,hints:[...new Set([...progress.hints,active.index])]});
+    await persist({...progress,hints:[...new Set([...progress.hints,active.index])]},false,{kind:"hint",index:active.index});
   }
   function hear(challenge:Challenge){
     const sentence=sentences.find(s=>challenge.index>=s.start&&challenge.index<=s.end);
@@ -93,18 +104,19 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
     :content.strategy==="backwards"?"Each backwards sentence reads from right to left. Select a word and type it the right way round."
     :"Look for puzzle words as you read. Select one, type the original, and check your answer.";
   return <section className="exercise-player" aria-label="Reading activity">
-    <div className="exercise-player-heading"><div><p className="eyebrow">{preview?"Teacher preview":"Word quest"}</p><h2 tabIndex={-1}>{content.title}</h2></div>
+    <div className="exercise-player-heading"><div><p className="eyebrow">{eyebrow??(preview?"Teacher preview":"Word quest")}</p><h2 tabIndex={-1}>{content.title}</h2></div>
       <span className="exercise-count">{solved} / {challenges.length} solved</span></div>
     <p>{practiceInstruction(content,challenges)} {guidance}</p>
     <button type="button" className="text-button" aria-expanded={showCount} onClick={()=>setShowCount(value=>!value)}>How many puzzle words?</button>
     {showCount&&<p className="word-hint">There {challenges.length===1?"is":"are"} {challenges.length} puzzle {challenges.length===1?"word":"words"} in this practice.</p>}
-    <ReadAloud content={{...content,challenges}} answers={progress.answers} parts={spokenParts} assignmentId={assignmentId} onWord={setSpoken} sentence={reread} corrections={corrections} listenFrom={listenFrom} hearWord={hearWord}/>
+    <ReadAloud content={{...content,challenges}} answers={progress.answers} parts={spokenParts} assignmentId={assignmentId} onWord={setSpoken} sentence={reread} corrections={corrections} listenFrom={listenFrom} hearWord={hearWord} round={narrationRound} passageAudio={passageAudio}/>
     <progress aria-label="Words solved" value={solved} max={Math.max(challenges.length,1)} />
     <div className={`exercise-play-area ${finished?"is-finished":""}`}><div className="reading-passage">{(()=>{
       const renderToken=(token:string,index:number,reversed=false)=>{
       const challenge=byIndex.get(index);
       if(!challenge)return token.trim()
-        ?<span key={index} className={`reading-token is-listenable${spoken===index?" is-spoken":""}`} title="Listen from here" onClick={()=>listen(index)}>{token}</span>
+        ?passageAudio?<span key={index} className={`reading-token is-listenable${spoken===index?" is-spoken":""}`} title="Listen from here" onClick={()=>listen(index)}>{token}</span>
+          :<span key={index} className={`reading-token${spoken===index?" is-spoken":""}`}>{token}</span>
         :<span key={index} className="reading-token">{token}</span>;
       const done=challengeCorrect(challenge,progress.answers[index]);
       const definition=challenge.effect==="scramble"&&!done?definitionOf(challenge):undefined;
@@ -158,16 +170,16 @@ export function ExercisePlayer({content,initialProgress,completed=false,preview=
       <div className="exercise-actions"><input ref={answerInput} id="word-answer" value={answer} maxLength={100} autoComplete="off" autoCapitalize="none" spellCheck={false}
         disabled={busy} onChange={event=>{setAnswer(event.target.value);setFeedback("");}} />
         <button type="submit" className="primary-button" disabled={busy||!answer.trim()}>{busy?"Saving...":"Check answer"}</button>
-        <button type="button" className="secondary-button" disabled={busy||progress.hints.includes(active.index)} onClick={()=>void hint()}>Hint</button>
+        {allowHints&&<button type="button" className="secondary-button" disabled={busy||progress.hints.includes(active.index)} onClick={()=>void hint()}>Hint</button>}
         {active.effect==="scramble"&&<button type="button" className="secondary-button" disabled={busy} onClick={()=>hear(active)}>Hear this word</button>}</div>
       {active.effect==="scramble"&&definitionOf(active)&&<p className="people-help">Definition: {definitionOf(active)}</p>}
       {progress.hints.includes(active.index) && <p className="word-hint">{active.effect==="punctuation"?"It is one of these marks: . , ! ? ; or :":`${isProduce(active)?"One synonym starts":"Starts"} with “${active.word[0]}” and has ${active.word.length} letters.`}
         {!isProduce(active)&&content.vocabulary[active.word]?.definition && ` ${content.vocabulary[active.word].definition}`}</p>}
-      <p className="people-help">{preview?"Preview only. Answers do not create student records.":"Checked answers and hints are saved. You can return to this practice later."}</p>
+      <p className="people-help">{preview?"Preview only. Answers do not create student records.":allowHints?"Checked answers and hints are saved. You can return to this practice later.":"Checked answers are saved. You can return to this practice later."}</p>
       <div role="status">{feedback && <p>{feedback}</p>}</div>
       {error && <p role="alert" className="error-message">{error}</p>}
     </form>}</div>
-    <div role="status">{finished && <p className="exercise-finished">Quest complete! {produce&&challenges.every(c=>c.effect==="synonym")?`You found a synonym for ${challenges.length===1?"the word":`all ${challenges.length} words`}.`:challenges.length===1?"You solved the puzzle word.":`You solved all ${challenges.length} puzzle words.`}</p>}</div>
+    <div role="status">{finished && finishedMessage!==undefined?<p className="exercise-finished">{finishedMessage}</p>:finished && <p className="exercise-finished">Quest complete! {produce&&challenges.every(c=>c.effect==="synonym")?`You found a synonym for ${challenges.length===1?"the word":`all ${challenges.length} words`}.`:challenges.length===1?"You solved the puzzle word.":`You solved all ${challenges.length} puzzle words.`}</p>}</div>
     {!finished&&!active&&error && <p role="alert" className="error-message">{error}</p>}
     {!finished && <button type="button" className="primary-button" disabled={busy||solved!==challenges.length||!challenges.length}
       onClick={()=>void persist(progress,true)}>Finish practice</button>}

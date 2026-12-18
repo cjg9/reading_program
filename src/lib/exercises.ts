@@ -1,3 +1,4 @@
+import type { PackageProgress, PracticePackage } from "./packages";
 export type StrategyGroup = "word"|"sentence"|"review";
 export const strategies = {
   missing: {name:"Disappearing words", instruction:"Use the sentence around each blank to work out the missing word.", group:"word", summary:"Whole words vanish. Students use context to bring them back."},
@@ -44,10 +45,12 @@ export interface ExerciseContent {
   wordCount?: number;
   /** Synonym detective: show a synonym clue, or show the word and ask for a synonym. */
   synonymMode?: SynonymMode;
+  /** A practice package: discussion for the first read and three strategies. `strategy` and `challenges` mirror strategy 1. */
+  package?: PracticePackage;
 }
 export interface Exercise { id:string; teacher_id:string|null; preset_key:string|null; content:ExerciseContent }
 export interface Assignment { id:string; class_id:number; content:ExerciseContent; created_at:string; archived_at:string|null; narration_id?:string|null }
-export interface ExerciseProgress { answers:Record<string,string>; hints:number[] }
+export interface ExerciseProgress { answers:Record<string,string>; hints:number[]; package?:PackageProgress }
 export interface ProgressRecord { assignment_id:string; student_id:string; progress:ExerciseProgress; completed_at:string|null }
 export const emptyProgress = (): ExerciseProgress => ({answers:{},hints:[]});
 export const MAX_CHALLENGES = 40;
@@ -198,7 +201,7 @@ export function passageLibrary(library:Exercise[]):Exercise[] {
     const key=passage.trim().replace(/\s+/g," ");
     if(originals.has(key))continue;
     const title=exercise.content.sourceTitle??exercise.content.title.split(" · ")[0];
-    originals.set(key,{...exercise,content:{...exercise.content,title,passage,sourceTitle:title,sourcePassage:passage,challenges:undefined,marks:undefined,sentenceMarks:undefined}});
+    originals.set(key,{...exercise,content:{...exercise.content,title,passage,sourceTitle:title,sourcePassage:passage,challenges:undefined,marks:undefined,sentenceMarks:undefined,package:undefined}});
   }
   return [...originals.values()];
 }

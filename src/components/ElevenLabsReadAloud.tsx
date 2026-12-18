@@ -6,19 +6,19 @@ import type {HeardWord,ReadAloudProps,SentenceCorrection} from "./ReadAloud";
 interface Loaded {saved:PublishedNarration;source:TimelineSource;url:string;player:HTMLAudioElement}
 const PASSAGE="passage";
 const endOf=(saved:PublishedNarration)=>(saved.alignment.character_end_times_seconds.at(-1)??0)+0.3;
-const correctionBody=(assignmentId:string|undefined,content:ReadAloudProps["content"],correction:SentenceCorrection)=>
-  ({action:"corrected",assignmentId,content:assignmentId?undefined:content,sentenceStart:correction.sentenceStart,answers:correction.answers});
+const correctionBody=(assignmentId:string|undefined,content:ReadAloudProps["content"],correction:SentenceCorrection,round?:number)=>
+  ({action:"corrected",assignmentId,content:assignmentId?undefined:content,sentenceStart:correction.sentenceStart,answers:correction.answers,...(assignmentId&&round!==undefined?{round}:{})});
 
 /**
  * Plays one continuous passage built from saved recordings: the published full recording,
  * with each corrected sentence's saved clip spliced in place of that sentence. Any word can
  * be a starting point; nothing is regenerated to seek, replay, pause or change speed.
  */
-export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentence,corrections=[],listenFrom,hearWord}:ReadAloudProps){
+export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentence,corrections=[],listenFrom,hearWord,round,passageAudio=true}:ReadAloudProps){
   const [status,setStatus]=useState<"idle"|"loading"|"reading"|"paused">("idle");
   const [rate,setRate]=useState(1);
   const [error,setError]=useState("");
-  const sourceKey=JSON.stringify({assignmentId,content:assignmentId?undefined:content});
+  const sourceKey=JSON.stringify({assignmentId,round,content:assignmentId?undefined:content});
   const loaded=useRef(new Map<string,Loaded>());
   const pending=useRef(new Map<string,{task:Promise<Loaded|null>;signal:AbortSignal}>());
   const timeline=useRef<{key:string;value:Timeline}|null>(null);
@@ -32,7 +32,7 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
   const rateRef=useRef(1);
   const run=useRef(0);
   const onWordRef=useRef(onWord);onWordRef.current=onWord;
-  const propsRef=useRef({assignmentId,content,answers,corrections});propsRef.current={assignmentId,content,answers,corrections};
+  const propsRef=useRef({assignmentId,content,answers,corrections,round});propsRef.current={assignmentId,content,answers,corrections,round};
 
   function halt(){
     run.current++;
@@ -84,14 +84,14 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
     return task;
   }
   async function ensureTimeline(signal:AbortSignal):Promise<Timeline>{
-    const {assignmentId,content,corrections}=propsRef.current;
+    const {assignmentId,content,corrections,round}=propsRef.current;
     if(!assignmentId&&!content)throw new Error("Open a practice to listen.");
     const keys=corrections.map(correction=>JSON.stringify(correction));
     const timelineKey=JSON.stringify(keys);
     if(timeline.current?.key===timelineKey&&loaded.current.has(PASSAGE))return timeline.current.value;
     const base=await fetchRecording(PASSAGE,s=>assignmentId?requestPublishedNarration(assignmentId,s):requestPreviewNarration({action:"preview",content},s),signal,true);
     // A missing clip falls back to the base recording for that sentence instead of failing playback.
-    const clips=await Promise.all(corrections.map((correction,i)=>fetchRecording(keys[i],s=>requestPreviewNarration(correctionBody(assignmentId,content,correction),s),signal,false)));
+    const clips=await Promise.all(corrections.map((correction,i)=>fetchRecording(keys[i],s=>requestPreviewNarration(correctionBody(assignmentId,content,correction,round),s),signal,false)));
     const value=buildTimeline(base!.source,clips.flatMap(clip=>clip?[clip.source]:[]));
     timeline.current={key:timelineKey,value};
     return value;
@@ -168,12 +168,12 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
     request.current?.abort();const controller=new AbortController();request.current=controller;
     setError("");
     try{
-      const {assignmentId,content}=propsRef.current;
+      const {assignmentId,content,round}=propsRef.current;
       if(!assignmentId&&!content)throw new Error("Open a practice to listen.");
       const correction={sentenceStart:target.sentenceStart,answers:{[target.index]:target.word}};
       const key=JSON.stringify(correction);
       if(!loaded.current.has(key))setStatus("loading");
-      const clip=await fetchRecording(key,s=>requestPreviewNarration(correctionBody(assignmentId,content,correction),s),controller.signal,true);
+      const clip=await fetchRecording(key,s=>requestPreviewNarration(correctionBody(assignmentId,content,correction,round),s),controller.signal,true);
       if(run.current!==id||!clip)return;
       const line=buildTimeline(clip.source,[]);
       const spoken=line.words.get(target.index);
@@ -194,16 +194,16 @@ export function ElevenLabsReadAloud({assignmentId,content,answers,onWord,sentenc
     if(status==="paused"){const resume=positionRef.current,limit=stopAt.current;await playFrom(()=>resume,limit===undefined||resume>=limit?undefined:()=>limit);}
   }
   return <div className="read-aloud" role="group" aria-label="Read aloud controls">
-    <button type="button" className="secondary-button" disabled={status==="loading"} onClick={()=>void toggle()}>
+    {passageAudio&&<button type="button" className="secondary-button" disabled={status==="loading"} onClick={()=>void toggle()}>
       {status==="loading"?"Preparing audio…":status==="idle"?"Read aloud":status==="reading"?"Pause reading":"Resume reading"}
-    </button>
+    </button>}
     {sentence&&<button type="button" className="secondary-button" onClick={()=>void playRange(sentence.parts[0].index,sentence.parts.at(-1)!.index)}>Re-read sentence</button>}
     {status!=="idle"&&<button type="button" className="text-button" onClick={stop}>Stop reading</button>}
     <label>Reading speed <select value={rate} onChange={event=>{const next=Number(event.target.value);rateRef.current=next;setRate(next);for(const item of loaded.current.values())item.player.playbackRate=next;}}>
       <option value={0.6}>Slower (0.6×)</option><option value={1}>Normal (1×)</option><option value={1.5}>Faster (1.5×)</option>
     </select></label>
     {status==="loading"&&<span role="status">Preparing narration. Saved audio is reused whenever available.</span>}
-    <p className="read-aloud-tip">Tip: select any word in the passage to listen from there.</p>
+    <p className="read-aloud-tip">{passageAudio?"Tip: select any word in the passage to listen from there.":"Solve a puzzle word to hear its sentence read aloud."}</p>
     {error&&<p role="alert" className="error-message">{error}</p>}
   </div>;
 }

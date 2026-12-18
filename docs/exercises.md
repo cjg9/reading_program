@@ -9,6 +9,53 @@ and save practices even before creating a class. **Passage library** provides
 original passages; **Customize** opens one in the studio and saves a private
 practice. **Create practice** opens an empty studio.
 
+## Practice packages
+
+Packages are the main way to build and assign practice (**Create package**,
+**Build a package** on a library passage, or **Use this package** on a prebuilt
+one). Single games are still available (**Create single game**, **Single game**),
+and older practices and assignments keep working.
+
+A package is one passage played in nine steps (`src/lib/packages.ts`,
+`packageSteps`):
+
+1. **First read** with discussion: the plain passage with read-aloud, then the
+   teacher's discussion questions (up to 8). Student notes are optional and saved.
+2. **Second read** of the plain passage.
+3. **Strategies 1–3 with the original**: each strategy is a different game (the
+   builder disables games another strategy uses; the database rejects repeats).
+   **Look at the original** opens the plain passage in a side panel.
+4. **Recalls 1–3 from memory**: the same three strategies and puzzles, with no
+   original and no hints.
+5. **Finish**: scores per round, retry any round, then **Finish package**.
+
+Every gamified round scores words right on the first try. After a round the
+student sees the score and can **Try again for 100%** (a new try with empty
+answers) or continue; the summary keeps latest and best scores and allows retries
+until the package is finished. Full-passage read-aloud is hidden in game rounds
+because the package's published recording is the plain passage; corrected
+sentences still play, using that round's puzzles (`round` in the `corrected`
+narration request).
+
+**Tracking.** `save_package_progress` saves the package state and appends events
+to `package_events` in one transaction: every answer (correctness decided by the
+database), hint, retry, step completion, and every open and close of the original
+(with how long it stayed open). Looks at the original are refused in recall
+rounds. Completion requires both reads and every round solved, and is then
+immutable. Teachers see each student's step, best first-try score, tries,
+answers, hints and looks at the original per round under **Student progress**
+(`package_event_summary`). `save_exercise_progress` refuses package assignments.
+
+**Storage.** A package is ordinary `reading_exercises` content with a `package`
+object: `discussion` and three `strategies`, each with its game settings and saved
+`challenges` manifest. The top-level `strategy`/`challenges` mirror strategy 1 so
+older readers stay valid. The builder edits each strategy in the existing studio
+(**Design strategy N**); vocabulary and passage are shared.
+
+**Dog Detectives package** (`dogs-package`): five discussion questions, then the
+ten vocabulary words with fading support: mixed-up letters (letters given), synonym
+clues (meaning given), disappearing words (nothing given).
+
 ## The practice studio
 
 Practices are made in a two-phase studio (`src/components/PracticeStudio.tsx`).

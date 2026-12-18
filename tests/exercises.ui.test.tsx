@@ -26,7 +26,7 @@ it("edits a saved practice in place, retains failed edits beside the save button
   await screen.findByText(/Practice updated/);
   expect(rpc).toHaveBeenLastCalledWith("save_reading_exercise",{p_exercise_id:"saved",p_content:expect.objectContaining({title:"Revised practice",challenges:expect.any(Array)})});
   expect(screen.getAllByRole("button",{name:"Edit practice",exact:true})).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button",{name:"Create practice",exact:true}));
+  fireEvent.click(screen.getByRole("button",{name:"Create single game",exact:true}));
   expect(screen.getByLabelText("Title",{exact:true})).toHaveProperty("value","");
   expect(screen.getByRole("button",{name:"Next: Gamify →"})).toBeTruthy();
 });
@@ -59,14 +59,14 @@ it("checks original words, saves incorrect answers and hints, and finishes only 
   fireEvent.change(screen.getByLabelText(/Original word/),{target:{value:"wrong"}});
   fireEvent.click(screen.getByRole("button",{name:"Check answer"}));
   await screen.findByText(/Not quite yet/);
-  expect(save).toHaveBeenLastCalledWith({answers:{[challenge.index]:"wrong"},hints:[]},false);
+  expect(save).toHaveBeenLastCalledWith({answers:{[challenge.index]:"wrong"},hints:[]},false,expect.objectContaining({kind:"answer"}));
   fireEvent.click(screen.getByRole("button",{name:"Hint",exact:true}));
   await screen.findByText(/Starts with/);
   fireEvent.change(screen.getByLabelText(/Original word/),{target:{value:"CHAOS"}});
   fireEvent.click(screen.getByRole("button",{name:"Check answer"}));
   // Solving the last puzzle word finishes the practice without a separate button press.
   await screen.findByText(/Quest complete! You solved the puzzle word/);
-  expect(save).toHaveBeenLastCalledWith({answers:{[challenge.index]:"chaos"},hints:[challenge.index]},true);
+  expect(save).toHaveBeenLastCalledWith({answers:{[challenge.index]:"chaos"},hints:[challenge.index]},true,expect.objectContaining({kind:"answer"}));
   expect(screen.queryByRole("button",{name:"Finish practice"})).toBeNull();
 });
 it("restores saved answers and hints",()=>{
@@ -98,7 +98,7 @@ it("accepts a punctuation mark and any accepted synonym as answers",async()=>{
   fireEvent.change(screen.getByLabelText(/Punctuation mark/),{target:{value:" , "}});
   fireEvent.click(screen.getByRole("button",{name:"Check answer"}));
   await screen.findByText(/Quest complete/);
-  expect(save).toHaveBeenLastCalledWith({answers:{6:","},hints:[]},true);
+  expect(save).toHaveBeenLastCalledWith({answers:{6:","},hints:[]},true,{kind:"answer",index:6,answer:","});
   cleanup();
   const synonyms:ExerciseContent={...punctuation,strategy:"synonym",synonymMode:"produce",marks:[{index:2,word:"enjoy"}],vocabulary:{enjoy:{synonym:"like",definition:"To take pleasure in.",accepted:["love","relish"]}}};
   render(<ExercisePlayer content={synonyms} onSave={save}/>);
@@ -106,7 +106,7 @@ it("accepts a punctuation mark and any accepted synonym as answers",async()=>{
   fireEvent.change(screen.getByLabelText(/A synonym for/),{target:{value:"Relish"}});
   fireEvent.click(screen.getByRole("button",{name:"Check answer"}));
   await screen.findByText(/You found a synonym for the word/);
-  expect(save).toHaveBeenLastCalledWith({answers:{2:"relish"},hints:[]},true);
+  expect(save).toHaveBeenLastCalledWith({answers:{2:"relish"},hints:[]},true,{kind:"answer",index:2,answer:"relish"});
   // Instructions describe producing a synonym, not finding the passage word.
   expect(screen.getByText(/Type a word that means the same thing/)).toBeTruthy();
   expect(screen.queryByText(/matches each synonym clue/)).toBeNull();
@@ -122,7 +122,7 @@ it("lets a teacher customize, save and assign a library exercise across selected
   const client={rpc,functions:{invoke:vi.fn().mockResolvedValue({data:{publicationId:"recording"},error:null})},from:(name:string)=>query(name==="reading_exercises"?library:[])} as unknown as SupabaseClient;
   render(<TeacherExercises client={client} classes={classrooms}/>);
   await screen.findByText(/No practices assigned yet/);
-  fireEvent.click(screen.getByRole("button",{name:"Customize"}));
+  fireEvent.click(screen.getByRole("button",{name:"Single game"}));
   expect(document.activeElement).toBe(screen.getByRole("form",{name:"Practice studio"}));
   fireEvent.change(screen.getByLabelText("Title",{exact:true}),{target:{value:"My dog game"}});
   fireEvent.click(screen.getByRole("button",{name:"Save practice"}));
@@ -164,7 +164,7 @@ it("allows creating practices before a teacher has classrooms, through both stud
   render(<TeacherExercises client={client} classes={[]}/>);
   await screen.findByText(/You can create and save practices now/);
   expect(screen.queryByRole("group",{name:"Distribute to classrooms"})).toBeNull();
-  fireEvent.click(screen.getByRole("button",{name:"Create practice"}));
+  fireEvent.click(screen.getByRole("button",{name:"Create single game"}));
   fireEvent.change(screen.getByLabelText("Title",{exact:true}),{target:{value:"Independent practice"}});
   fireEvent.change(screen.getByLabelText("Reading passage"),{target:{value:content.passage}});
   fireEvent.click(screen.getByRole("button",{name:"Next: Gamify →"}));
@@ -224,7 +224,7 @@ it("leaves the studio with the browser's back button instead of leaving the app"
   render(<TeacherExercises client={client} classes={[]}/>);
   await screen.findByText(/You can create and save practices now/);
   const depth=window.history.length;
-  fireEvent.click(screen.getByRole("button",{name:"Create practice"}));
+  fireEvent.click(screen.getByRole("button",{name:"Create single game"}));
   expect(screen.getByRole("form",{name:"Practice studio"})).toBeTruthy();
   expect(window.history.length).toBe(depth+1);
   expect(window.history.state?.studio).toBe(true);
